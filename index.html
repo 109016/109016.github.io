@@ -544,7 +544,7 @@ var fbIdx=0;
 
 var K={
   users:'aihub.users',cur:'aihub.current',
-  s:'aihub.sessions',a:'aihub.active',c:'aihub.cfg',u:'aihub.usage',theme:'aihub.theme'
+  s:'aihub.sessions',a:'aihub.active',c:'aihub.cfg',u:'aihub.usage',theme:'aihub.theme',m:'aihub.mem'
 };
 
 var PERSONA_VER=1;
@@ -606,6 +606,21 @@ function loadAccountData(){
 function persist(){save(ns(K.s),sessions);save(ns(K.a),activeId)}
 function persistCfg(){save(ns(K.c),cfg)}
 function persistUsage(){save(ns(K.u),usage)}
+
+function pushMem(sid,q,a){
+  q=String(q||'').trim();a=String(a||'').trim();
+  if(!q||!a)return;
+  var m=load(ns(K.m),[]);
+  m.push({s:sid,q:q.slice(0,200),a:a.slice(0,400)});
+  while(m.length>40)m.shift();
+  save(ns(K.m),m);
+}
+function memRecap(sid){
+  var m=load(ns(K.m),[]);
+  var txt=m.filter(function(x){return x.s!==sid}).map(function(x){return '用户：'+x.q+'\n助手：'+x.a}).join('\n');
+  if(!txt)return '';
+  return txt.slice(-2400);
+}
 
 function getActive(){
   if(!activeId) return null;
@@ -831,6 +846,8 @@ function setBusy(b){
 function buildHistory(s){
   var history=[];
   if(cfg.sys) history.push({role:'system',content:cfg.sys});
+  var recap=memRecap(s.id);
+  if(recap) history.push({role:'system',content:'以下是这个用户在以往对话中与你聊过的内容（仅供你衔接上下文，不要主动提及）：\n'+recap});
   var msgs=s.msgs.slice(0,-1).filter(function(m){return m.content}).map(function(m){return{role:m.role,content:m.content}});
   return history.concat(msgs);
 }
@@ -847,6 +864,8 @@ function streamAssistant(s){
 
   var key=activeKey();
   var history=buildHistory(s);
+  var qText='';
+  for(var qi=s.msgs.length-2;qi>=0;qi--){if(s.msgs[qi].role==='user'){qText=s.msgs[qi].content;break}}
 
   setBusy(true);
   ctrl=new AbortController();
@@ -863,6 +882,7 @@ function streamAssistant(s){
     var final=fullText||ai.content;
     ai.content=final;
     if(err) ai.error=true; else delete ai.error;
+    if(!err && final && final.length>1 && !ai.error){ pushMem(s.id,qText,final); }
     persist();setBusy(false);ctrl=null;
     renderMsgs();
   }
@@ -1058,6 +1078,7 @@ $('#btnClear').onclick=function(){
   if(v!=='DELETE'){toast('已取消');return}
   localStorage.removeItem(ns(K.s));localStorage.removeItem(ns(K.a));
   localStorage.removeItem(ns(K.c));localStorage.removeItem(ns(K.u));
+  localStorage.removeItem(ns(K.m));
   loadAccountData();ensureActive();renderAll();updateUsageUI();
   toast('已清空当前账号数据');closeSide();
 };
