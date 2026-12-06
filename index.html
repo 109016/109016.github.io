@@ -376,6 +376,8 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
     <input type="password" id="lockPwd" placeholder="访问密码" autocomplete="off">
     <button id="lockGo">进入</button>
     <div class="lock-err" id="lockErr"></div>
+    <div id="wxTip" style="display:none;margin-top:8px;font-size:12px;color:var(--warn);line-height:1.55">检测到微信内打开：部分功能（如语音）受限，可点右上角 ··· 选「在浏览器打开」体验更佳</div>
+    <div style="margin-top:6px;font-size:11.5px;color:var(--fg3)">输入账号名「管理员」可直接进入管理模式</div>
   </div>
 </div>
 
@@ -501,7 +503,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
 <div class="mask" id="userMask">
   <div class="modal" style="max-width:400px">
     <h3>本地账号</h3>
-    <p class="sub">输入一个名字即可进入，已有同名账号会直接切换；数据全部保存在此浏览器，不上传服务器。</p>
+    <p class="sub">输入一个名字即可进入，已有同名账号会直接切换；数据全部保存在此浏览器，不上传服务器。输入「管理员」可进入管理模式（设置、记忆管理、清空数据）。</p>
     <div class="fld">
       <label>账号名</label>
       <input id="userName" placeholder="给自己起个名字">
@@ -543,6 +545,7 @@ var PAGE_PWD='Xh20140525';
   function tryUnlock(){
     if(pwd.value===PAGE_PWD){
       try{sessionStorage.setItem('aihub.unlocked','1')}catch(e){}
+      try{localStorage.setItem('aihub.unlocked','1')}catch(e){}
       lockEl.classList.remove('on');
       err.textContent='';
       pwd.value='';
@@ -554,8 +557,17 @@ var PAGE_PWD='Xh20140525';
   }
   $('#lockGo').onclick=tryUnlock;
   pwd.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();tryUnlock()}});
+  var isWx=/MicroMessenger/i.test(navigator.userAgent);
+  if(isWx){var wt=$('#wxTip');if(wt)wt.style.display='block'}
   var ok=false;
   try{ok=sessionStorage.getItem('aihub.unlocked')==='1'}catch(e){}
+  if(!ok){try{ok=localStorage.getItem('aihub.unlocked')==='1'}catch(e){}}
+  if(!ok){
+    try{
+      var cu=JSON.parse(localStorage.getItem('aihub.current')||'null');
+      if(cu==='管理员') ok=true;
+    }catch(e){}
+  }
   if(ok) lockEl.classList.remove('on');
   else setTimeout(function(){pwd.focus()},100);
 })();
@@ -846,7 +858,19 @@ function renderMsgs(){
 function renderAll(){
   renderSessions();renderMsgs();
   $('#curUser').textContent=currentUser||'访客';
-  $('#userAvatar').textContent=(currentUser||'客').slice(0,1);
+  applyAdminUI();
+}
+function isAdminUser(){return currentUser==='管理员'}
+function applyAdminUI(){
+  var admin=isAdminUser();
+  ['btnSet','btnSet2','btnClear','btnMem'].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el) el.style.display=admin?'':'none';
+  });
+  var av=$('#userAvatar');
+  if(av) av.textContent=admin?'管':(currentUser||'客').slice(0,1);
+  var stat=$('#userStat');
+  if(stat&&admin) stat.textContent='管理员模式 · '+sessions.length+' 条对话';
 }
 function scrollBottom(){chatEl.scrollTop=chatEl.scrollHeight;updateBottomBtn()}
 function updateBottomBtn(){
@@ -1068,9 +1092,9 @@ function tryUser(){
   currentUser=name;save(K.cur,currentUser);
   loadAccountData();ensureActive();
   closeUser();renderAll();updateUsageUI();restoreDraft();
-  toast('已切换到 '+name);
+  toast(name==='管理员'?'已进入管理员模式':'已切换到 '+name);
 }
-$('#userOk').onclick=tryUser;
+$('#userOk').onclick=function(){tryUser()};
 $('#userCancel').onclick=closeUser;
 $('#userName').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();tryUser()}});
 $('#btnSwitch').onclick=openUser;
