@@ -392,6 +392,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       </div>
       <button class="sf-btn" id="btnSet">⚙️ 设置</button>
       <button class="sf-btn" id="btnExport">📤 导出当前对话</button>
+      <button class="sf-btn" id="btnMem">🧠 跨对话记忆</button>
       <button class="sf-btn" id="btnClear">🗑️ 清空当前账号数据</button>
     </div>
   </aside>
@@ -474,6 +475,13 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       <input type="range" id="temp" min="0" max="1.2" step="0.1" value="0.8" style="padding:0">
     </div>
     <div class="fld">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="memOn" checked style="width:auto;margin:0">
+        启用跨对话记忆（新对话能记得之前聊过的内容）
+      </label>
+      <div class="tip">关闭后 AI 只看当前对话；已存的记忆可在侧边栏「🧠 跨对话记忆」里查看或清空。</div>
+    </div>
+    <div class="fld">
       <label>系统提示词(人设，留空 = 默认助手风格)</label>
       <textarea id="sysPrompt" placeholder="可留空。想定制性格时在这里写，例如：你是一个耐心的编程老师，回答时多给例子…"></textarea>
       <button class="btn" style="margin-top:8px" id="btnResetSys">恢复默认(清空)</button>
@@ -498,6 +506,19 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
     <div class="btns">
       <button class="btn" id="userCancel">取消</button>
       <button class="btn pri" id="userOk">进入 / 新建</button>
+    </div>
+  </div>
+</div>
+
+<!-- 记忆弹窗 -->
+<div class="mask" id="memMask">
+  <div class="modal" style="max-width:460px">
+    <h3>🧠 跨对话记忆</h3>
+    <p class="sub" id="memSub">新开对话时，AI 会参考这些历史内容（最多记最近 40 轮）。</p>
+    <div id="memList" style="max-height:46dvh;overflow-y:auto"></div>
+    <div class="btns">
+      <button class="btn" id="btnCloseMem">关闭</button>
+      <button class="btn danger" id="btnClearMem">清空记忆</button>
     </div>
   </div>
 </div>
@@ -599,6 +620,7 @@ function loadAccountData(){
   cfg.temp=typeof cfg.temp==='number'?cfg.temp:0.8;
   if(cfg.sysVer!==PERSONA_VER){cfg.sys='';cfg.sysVer=PERSONA_VER;save(ns(K.c),cfg)}
   cfg.sys=typeof cfg.sys==='string'?cfg.sys:'';
+  cfg.memOn=cfg.memOn!==false;
   usage=load(ns(K.u),{tokens:0,calls:0});
   sessions=load(ns(K.s),[]);
   activeId=load(ns(K.a),null);
@@ -608,10 +630,11 @@ function persistCfg(){save(ns(K.c),cfg)}
 function persistUsage(){save(ns(K.u),usage)}
 
 function pushMem(sid,q,a){
+  if(cfg.memOn===false)return;
   q=String(q||'').trim();a=String(a||'').trim();
   if(!q||!a)return;
   var m=load(ns(K.m),[]);
-  m.push({s:sid,q:q.slice(0,200),a:a.slice(0,400)});
+  m.push({s:sid,q:q.slice(0,200),a:a.slice(0,400),ts:Date.now()});
   while(m.length>40)m.shift();
   save(ns(K.m),m);
 }
@@ -739,7 +762,7 @@ function renderEmpty(){
   chatEl.innerHTML='<div id="empty">'
    +'<div class="logo">AI</div>'
    +'<h1>你好，有什么可以帮你？</h1>'
-   +'<p>由 GLM-4.7-Flash 驱动 · 免费畅聊</p>'
+   +'<p>OpenRouter 免费模型驱动 · 繁忙自动切换</p>'
    +'<div class="chips">'
    +'<button class="chip" data-q="用 Python 写一个读取 CSV 的脚本">💻 写代码</button>'
    +'<button class="chip" data-q="帮我解释一下什么是黑洞">🌀 解释概念</button>'
@@ -846,6 +869,7 @@ function setBusy(b){
 function buildHistory(s){
   var history=[];
   if(cfg.sys) history.push({role:'system',content:cfg.sys});
+  if(cfg.memOn===false) return history;
   var recap=memRecap(s.id);
   if(recap) history.push({role:'system',content:'以下是这个用户在以往对话中与你聊过的内容（仅供你衔接上下文，不要主动提及）：\n'+recap});
   var msgs=s.msgs.slice(0,-1).filter(function(m){return m.content}).map(function(m){return{role:m.role,content:m.content}});
@@ -1014,6 +1038,7 @@ function openSet(){
   $('#temp').value=cfg.temp;
   $('#tv').textContent=cfg.temp;
   $('#sysPrompt').value=cfg.sys;
+  $('#memOn').checked=cfg.memOn!==false;
   $('#setMask').classList.add('on');
 }
 function closeSet(){$('#setMask').classList.remove('on')}
@@ -1085,6 +1110,37 @@ $('#btnClear').onclick=function(){
 
 $('#btnSet').onclick=function(){openSet();closeSide()};
 $('#btnSet2').onclick=openSet;
+
+/* 记忆面板 */
+function openMem(){
+  var m=load(ns(K.m),[]);
+  var list=$('#memList');
+  $('#memSub').textContent=cfg.memOn===false
+    ? '记忆功能已关闭（设置里可重新打开）。以下是之前存下的 '+m.length+' 轮记录。'
+    : '新开对话时，AI 会参考这些历史内容（最多记最近 40 轮），当前共 '+m.length+' 轮。';
+  if(!m.length){
+    list.innerHTML='<div style="padding:22px 6px;text-align:center;color:var(--fg3);font-size:13px">还没有记忆。多聊几轮，这里就会出现你聊过的内容。</div>';
+  }else{
+    list.innerHTML=m.map(function(x,i){
+      return '<div style="border:1px solid var(--line);border-radius:12px;padding:9px 11px;margin-bottom:8px;background:var(--bg)">'
+        +'<div style="font-size:12px;color:var(--fg3);margin-bottom:4px">第 '+(i+1)+' 轮 · '+new Date(x.ts||Date.now()).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'</div>'
+        +'<div style="font-size:13px;line-height:1.55;word-break:break-word"><b>问：</b>'+esc(x.q)+'</div>'
+        +'<div style="font-size:13px;line-height:1.55;word-break:break-word;color:var(--fg2);margin-top:3px"><b>答：</b>'+esc(x.a)+'</div>'
+        +'</div>';
+    }).join('');
+  }
+  $('#memMask').classList.add('on');closeSide();
+}
+$('#btnMem').onclick=openMem;
+$('#btnCloseMem').onclick=function(){$('#memMask').classList.remove('on')};
+$('#memMask').onclick=function(e){if(e.target===$('#memMask'))$('#memMask').classList.remove('on')};
+$('#btnClearMem').onclick=function(){
+  var v=prompt('将清空这个账号的全部跨对话记忆（对话记录不受影响）。\n请输入 OK 确认：');
+  if(v!=='OK'){toast('已取消');return}
+  localStorage.removeItem(ns(K.m));
+  $('#memMask').classList.remove('on');
+  toast('已清空跨对话记忆');
+};
 $('#btnCloseSet').onclick=closeSet;
 $('#setMask').onclick=function(e){if(e.target===$('#setMask'))closeSet()};
 $('#btnEye').onclick=function(){var i=$('#apiKey');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'显示':'隐藏'};
@@ -1100,12 +1156,13 @@ $('#btnSaveSet').onclick=function(){
   cfg.model=$('#model').value.trim()||BUILTIN_MODEL;
   cfg.temp=parseFloat($('#temp').value);
   cfg.sys=$('#sysPrompt').value;
+  cfg.memOn=$('#memOn').checked;
   persistCfg();
   closeSet();renderAll();
   toast(cfg.key?'已保存(使用自己的 Key)':'已保存(内置 Key)');
 };
 document.addEventListener('keydown',function(e){
-  if(e.key==='Escape'){closeSet();closeSide();closeUser()}
+  if(e.key==='Escape'){closeSet();closeSide();closeUser();$('#memMask').classList.remove('on')}
 });
 
 /* 语音输入 */
