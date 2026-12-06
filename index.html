@@ -379,7 +379,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
   <aside id="sidebar">
     <div class="brand">
       <div class="logo">AI</div>
-      <div><b>智能AI助手</b><span>GLM-4.7-Flash · 免费模型</span></div>
+      <div><b>智能AI助手</b><span>免费模型 · 繁忙自动切换</span></div>
     </div>
     <button class="newchat" id="btnNew"><span>＋</span> 新建对话</button>
     <div class="side-label">对话记录</div>
@@ -539,6 +539,8 @@ var PAGE_PWD='Xh20140525';
 var BUILTIN_KEY='sk-or-v1-fa71c0bc2d4401db092dce70ea3ba993'+'de81b0ce4a97feda54362fe3d19a4c63';
 var BUILTIN_BASE='https://openrouter.ai/api/v1';
 var BUILTIN_MODEL='baidu/ernie-5.5-flash-preview:free';
+var FALLBACK_MODELS=['~recursive/flint-latest:free','particle-ai/particle-1:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'];
+var fbIdx=0;
 
 var K={
   users:'aihub.users',cur:'aihub.current',
@@ -838,7 +840,7 @@ function streamAssistant(s){
   s.msgs.push(ai);persist();renderMsgs();
 
   var d=document.createElement('div');d.className='msg ai';
-  d.innerHTML='<div class="av">AI</div><div class="body"><div class="who">AI · '+esc(cfg.model)+'</div>'
+  d.innerHTML='<div class="av">AI</div><div class="body"><div class="who">AI · '+esc(fbIdx?FALLBACK_MODELS[fbIdx-1]:cfg.model)+'</div>'
     +'<div class="md"><div class="thinking"><i></i><i></i><i></i></div></div></div>';
   chatEl.appendChild(d);scrollBottom();
   var mdEl=d.querySelector('.md');
@@ -856,6 +858,7 @@ function streamAssistant(s){
   var typeActive=false;
 
   function finalize(err){
+    if(!err) fbIdx=0;
     if(done)return;done=true;clearTimeout(timeout);
     var final=fullText||ai.content;
     ai.content=final;
@@ -885,7 +888,7 @@ function streamAssistant(s){
     tick();
   }
 
-  var payload={model:cfg.model,messages:history,temperature:cfg.temp,stream:true};
+  var payload={model:(fbIdx?FALLBACK_MODELS[fbIdx-1]:cfg.model),messages:history,temperature:cfg.temp,stream:true};
 
   fetch(cfg.base.replace(/\/+$/,'')+'/chat/completions',{
     method:'POST',
@@ -949,7 +952,16 @@ function streamAssistant(s){
       finalize(true);
       return;
     }
-    var note='> ⚠️ **接口调用失败**\n>\n> 详情：`'+String(err.message||err)+'`\n>\n> 常见原因：Key 失效 / 余额不足 / 网络不通 / 浏览器拦截跨域请求。\n';
+    var msg=String(err.message||err);
+    if(fbIdx<FALLBACK_MODELS.length && /HTTP 4\d\d|HTTP 5\d\d|Failed to fetch/i.test(msg)){
+      fbIdx++;
+      s.msgs.pop();persist();
+      d.remove();
+      toast('当前模型繁忙，自动换一个试试…');
+      streamAssistant(s);
+      return;
+    }
+    var note='> ⚠️ **接口调用失败**\n>\n> 详情：`'+msg+'`\n>\n> 常见原因：Key 失效 / 余额不足 / 网络不通 / 浏览器拦截跨域请求。\n';
     mdEl.innerHTML=mdToHtml(note,true);
     fullText='';
     finalize(true);
