@@ -367,21 +367,6 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
 </style>
 </head>
 <body>
-<!-- 密码锁 -->
-<div class="lock on" id="lock">
-  <div class="lock-card">
-    <div class="logo">AI</div>
-    <h2>智能AI助手</h2>
-    <p>私人助手 · 请输入密码进入</p>
-    <input type="password" id="lockPwd" placeholder="访问密码" autocomplete="off">
-    <button id="lockGo">进入</button>
-    <div class="lock-err" id="lockErr"></div>
-    <div id="wxTip" style="display:none;margin-top:8px;font-size:12px;color:var(--warn);line-height:1.55">检测到微信内打开：部分功能（如语音）受限，可点右上角 ··· 选「在浏览器打开」体验更佳</div>
-    <div style="margin-top:6px;font-size:11.5px;color:var(--fg3)">输入账号名「管理员」可直接进入管理模式</div>
-    <div style="margin-top:10px;font-size:11px;color:var(--fg3)">使用本站即表示同意<button id="lockLaw" style="background:none;border:0;color:var(--pri);cursor:pointer;font-size:11px;padding:0;text-decoration:underline">《隐私政策与免责声明》</button></div>
-  </div>
-</div>
-
 <div id="app">
   <aside id="sidebar">
     <div class="brand">
@@ -512,6 +497,11 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       <label>账号名</label>
       <input id="userName" placeholder="给自己起个名字">
     </div>
+    <div class="fld" id="adminPwdFld" style="display:none">
+      <label>管理员密码</label>
+      <input id="adminPwd" type="password" placeholder="请输入管理员密码">
+      <div class="tip">密码正确进入管理模式；错误则以普通身份进入。</div>
+    </div>
     <div style="min-height:18px;font-size:12.5px;color:var(--err);text-align:center" id="userErr"></div>
     <div class="btns">
       <button class="btn" id="userCancel">取消</button>
@@ -572,39 +562,8 @@ var $$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s
 var esc=function(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')};
 var uid=function(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)};
 
-/* ====== 访问密码锁 ====== */
+/* ====== 管理员密码（仅账号名为「管理员」时校验） ====== */
 var PAGE_PWD='Xh20140525';
-(function(){
-  var lockEl=$('#lock'),pwd=$('#lockPwd'),err=$('#lockErr');
-  function tryUnlock(){
-    if(pwd.value===PAGE_PWD){
-      try{sessionStorage.setItem('aihub.unlocked','1')}catch(e){}
-      try{localStorage.setItem('aihub.unlocked','1')}catch(e){}
-      lockEl.classList.remove('on');
-      err.textContent='';
-      pwd.value='';
-    }else{
-      err.textContent='密码不对，再想想';
-      pwd.value='';
-      pwd.focus();
-    }
-  }
-  $('#lockGo').onclick=tryUnlock;
-  pwd.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();tryUnlock()}});
-  var isWx=/MicroMessenger/i.test(navigator.userAgent);
-  if(isWx){var wt=$('#wxTip');if(wt)wt.style.display='block'}
-  var ok=false;
-  try{ok=sessionStorage.getItem('aihub.unlocked')==='1'}catch(e){}
-  if(!ok){try{ok=localStorage.getItem('aihub.unlocked')==='1'}catch(e){}}
-  if(!ok){
-    try{
-      var cu=JSON.parse(localStorage.getItem('aihub.current')||'null');
-      if(cu==='管理员') ok=true;
-    }catch(e){}
-  }
-  if(ok) lockEl.classList.remove('on');
-  else setTimeout(function(){pwd.focus()},100);
-})();
 
 /* ====== 内置接口：OpenRouter（免费模型，不花钱） ====== */
 var BUILTIN_KEY='sk-or-v1-fa71c0bc2d4401db092dce70ea3ba993'+'de81b0ce4a97feda54362fe3d19a4c63';
@@ -894,7 +853,10 @@ function renderAll(){
   $('#curUser').textContent=currentUser||'访客';
   applyAdminUI();
 }
-function isAdminUser(){return currentUser==='管理员'}
+function isAdminUser(){
+  if(currentUser!=='管理员') return false;
+  try{return localStorage.getItem('aihub.adminOk')==='1'}catch(e){return false}
+}
 function applyAdminUI(){
   var admin=isAdminUser();
   ['btnSet','btnSet2','btnClear','btnMem','btnUsers'].forEach(function(id){
@@ -1108,8 +1070,14 @@ function closeSet(){$('#setMask').classList.remove('on')}
 function openUser(){
   $('#userName').value=currentUser==='访客'?'':currentUser;
   $('#userErr').textContent='';
+  $('#adminPwd').value='';
+  syncAdminPwdFld();
   $('#userMask').classList.add('on');
   setTimeout(function(){$('#userName').focus()},50);
+}
+function syncAdminPwdFld(){
+  var n=$('#userName').value.trim();
+  $('#adminPwdFld').style.display=(n==='管理员')?'':'none';
 }
 function closeUser(){$('#userMask').classList.remove('on')}
 function tryUser(){
@@ -1117,6 +1085,17 @@ function tryUser(){
   var err=$('#userErr');
   err.textContent='';
   if(!name){err.textContent='请填写账号名';return}
+  var admin=false;
+  if(name==='管理员'){
+    if($('#adminPwd').value===PAGE_PWD){
+      admin=true;
+      try{localStorage.setItem('aihub.adminOk','1')}catch(e){}
+    }else{
+      try{localStorage.removeItem('aihub.adminOk')}catch(e){}
+    }
+  }else{
+    try{localStorage.removeItem('aihub.adminOk')}catch(e){}
+  }
   var u=findUser(name);
   if(!u){
     users.push({name:name,createdAt:Date.now()});
@@ -1126,11 +1105,13 @@ function tryUser(){
   currentUser=name;save(K.cur,currentUser);
   loadAccountData();ensureActive();
   closeUser();renderAll();updateUsageUI();restoreDraft();
-  toast(name==='管理员'?'已进入管理员模式':'已切换到 '+name);
+  toast(admin?'已进入管理员模式':(name==='管理员'?'密码不对，已以普通身份进入':'已切换到 '+name));
 }
 $('#userOk').onclick=function(){tryUser()};
 $('#userCancel').onclick=closeUser;
+$('#userName').addEventListener('input',syncAdminPwdFld);
 $('#userName').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();tryUser()}});
+$('#adminPwd').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();tryUser()}});
 $('#btnSwitch').onclick=openUser;
 
 $('#ta').addEventListener('input',function(){autoSize();saveDraft()});
@@ -1247,7 +1228,6 @@ $('#usersMask').onclick=function(e){if(e.target===$('#usersMask'))$('#usersMask'
 $('#btnLaw').onclick=function(){$('#lawMask').classList.add('on');closeSide()};
 $('#btnCloseLaw').onclick=function(){$('#lawMask').classList.remove('on')};
 $('#lawMask').onclick=function(e){if(e.target===$('#lawMask'))$('#lawMask').classList.remove('on')};
-$('#lockLaw').onclick=function(){$('#lawMask').classList.add('on')};
 $('#btnCloseSet').onclick=closeSet;
 $('#setMask').onclick=function(e){if(e.target===$('#setMask'))closeSet()};
 $('#btnEye').onclick=function(){var i=$('#apiKey');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'显示':'隐藏'};
@@ -1300,6 +1280,7 @@ ensureActive();
 updateUsageUI();
 renderAll();
 restoreDraft();
+if(/MicroMessenger/i.test(navigator.userAgent)) setTimeout(function(){toast('微信内打开：部分功能受限，建议点右上角···用浏览器打开')},800);
 })();
 </script>
 </body>
