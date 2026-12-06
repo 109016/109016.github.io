@@ -378,6 +378,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
     <div class="lock-err" id="lockErr"></div>
     <div id="wxTip" style="display:none;margin-top:8px;font-size:12px;color:var(--warn);line-height:1.55">检测到微信内打开：部分功能（如语音）受限，可点右上角 ··· 选「在浏览器打开」体验更佳</div>
     <div style="margin-top:6px;font-size:11.5px;color:var(--fg3)">输入账号名「管理员」可直接进入管理模式</div>
+    <div style="margin-top:10px;font-size:11px;color:var(--fg3)">使用本站即表示同意<button id="lockLaw" style="background:none;border:0;color:var(--pri);cursor:pointer;font-size:11px;padding:0;text-decoration:underline">《隐私政策与免责声明》</button></div>
   </div>
 </div>
 
@@ -399,7 +400,9 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       <button class="sf-btn" id="btnSet">⚙️ 设置</button>
       <button class="sf-btn" id="btnExport">📤 导出当前对话</button>
       <button class="sf-btn" id="btnMem">🧠 跨对话记忆</button>
+      <button class="sf-btn" id="btnUsers" style="display:none">👥 账号管理</button>
       <button class="sf-btn" id="btnClear">🗑️ 清空当前账号数据</button>
+      <button class="sf-btn" id="btnLaw" style="font-size:12px">📜 隐私政策 · 免责声明</button>
     </div>
   </aside>
 
@@ -418,6 +421,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       <span>🪙 Tokens: <b id="statTokens">0</b></span>
       <span>💬 次数: <b id="statCalls">0</b></span>
       <span>💰 模型: <b id="statBalance" class="ok">免费</b></span>
+      <span style="color:var(--warn)">🤖 内容由 AI 生成，仅供参考</span>
       <button id="btnRefreshBal">刷新状态</button>
     </div>
 
@@ -526,6 +530,36 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       <button class="btn" id="btnCloseMem">关闭</button>
       <button class="btn danger" id="btnClearMem">清空记忆</button>
     </div>
+  </div>
+</div>
+
+<!-- 账号管理弹窗（管理员） -->
+<div class="mask" id="usersMask">
+  <div class="modal" style="max-width:460px">
+    <h3>👥 账号管理</h3>
+    <p class="sub">管理员可以查看本机全部账号；发现违规可删除账号及其全部数据，删除后不可恢复。</p>
+    <div id="userList" style="max-height:46dvh;overflow-y:auto"></div>
+    <div class="btns"><button class="btn pri" id="btnCloseUsers">关闭</button></div>
+  </div>
+</div>
+
+<!-- 隐私政策与免责声明 -->
+<div class="mask" id="lawMask">
+  <div class="modal" style="max-width:560px">
+    <h3>隐私政策与免责声明</h3>
+    <div style="max-height:58dvh;overflow-y:auto;font-size:13px;line-height:1.75;color:var(--fg2)">
+      <h4 style="margin:6px 0 6px;color:var(--fg)">一、隐私政策</h4>
+      <p style="margin:0 0 8px">1. 本站不设自有服务器：你的账号名、对话记录、设置和跨对话记忆，全部只保存在你当前使用的浏览器本地，不会上传到本站。</p>
+      <p style="margin:0 0 8px">2. 你发送的消息会经接口服务商（默认为 OpenRouter）转发给你所选的大模型用于生成回复。请勿在对话中输入密码、验证码、身份证号、银行卡号、住址等敏感个人信息。</p>
+      <p style="margin:0 0 8px">3. 「清空当前账号数据」和管理员删除账号会彻底移除对应的本地数据，删除后无法找回。</p>
+      <p style="margin:0 0 8px">4. 本站不收集你的手机号、位置、通讯录等个人信息，不向任何第三方出售数据。</p>
+      <h4 style="margin:14px 0 6px;color:var(--fg)">二、免责声明</h4>
+      <p style="margin:0 0 8px">1. 本站回复由人工智能自动生成，<b>内容由 AI 生成</b>，可能存在错误、遗漏或过时信息，仅供参考，不构成医疗、法律、投资等专业建议；相关决策请咨询专业人士。</p>
+      <p style="margin:0 0 8px">2. AI 生成内容不代表本站立场。</p>
+      <p style="margin:0 0 8px">3. 请遵守法律法规，不得利用本服务生成、传播违法违规内容，不得冒充他人或恶意干扰其他用户。账号违规（包括但不限于上述行为）一经管理员核实，可被删除，且不另行通知。</p>
+      <p style="margin:0">4. 打开并使用本站，即表示你已阅读并同意以上全部条款。</p>
+    </div>
+    <div class="btns"><button class="btn pri" id="btnCloseLaw">我已阅读</button></div>
   </div>
 </div>
 
@@ -863,7 +897,7 @@ function renderAll(){
 function isAdminUser(){return currentUser==='管理员'}
 function applyAdminUI(){
   var admin=isAdminUser();
-  ['btnSet','btnSet2','btnClear','btnMem'].forEach(function(id){
+  ['btnSet','btnSet2','btnClear','btnMem','btnUsers'].forEach(function(id){
     var el=document.getElementById(id);
     if(el) el.style.display=admin?'':'none';
   });
@@ -1169,6 +1203,51 @@ $('#btnClearMem').onclick=function(){
   $('#memMask').classList.remove('on');
   toast('已清空跨对话记忆');
 };
+
+/* 账号管理（管理员） */
+function openUsers(){
+  var list=$('#userList');
+  if(!users.length){
+    list.innerHTML='<div style="padding:22px 6px;text-align:center;color:var(--fg3);font-size:13px">本机还没有其他账号。</div>';
+  }else{
+    list.innerHTML=users.map(function(u){
+      var del=(u.name==='管理员')?'':'<button data-u="'+esc(u.name)+'" class="btn danger" style="flex:0 0 74px;padding:6px 0;font-size:12.5px">删除</button>';
+      return '<div style="display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--bg)">'
+        +'<div style="width:32px;height:32px;flex:0 0 32px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--acc),var(--pri))">'+esc(u.name.slice(0,1))+'</div>'
+        +'<div style="flex:1;min-width:0"><b style="font-size:13.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(u.name)+(u.name===currentUser?'（当前）':'')+'</b>'
+        +'<span style="font-size:11px;color:var(--fg3)">'+new Date(u.createdAt||Date.now()).toLocaleDateString('zh-CN')+' 创建</span></div>'
+        +del+'</div>';
+    }).join('');
+  }
+  list.querySelectorAll('button[data-u]').forEach(function(b){
+    b.onclick=function(){
+      var name=b.dataset.u;
+      var v=prompt('将删除账号「'+name+'」及其全部对话、设置与记忆，不可恢复。\n请输入 DELETE 确认：');
+      if(v!=='DELETE'){toast('已取消');return}
+      ['aihub.sessions','aihub.active','aihub.cfg','aihub.usage','aihub.mem','aihub.draft'].forEach(function(k){
+        try{localStorage.removeItem(k+'@'+name)}catch(e){}
+      });
+      users=users.filter(function(u){return u.name!==name});
+      persistUsers();
+      if(currentUser===name){
+        currentUser='访客';save(K.cur,currentUser);
+        loadAccountData();ensureActive();
+      }
+      openUsers();renderAll();updateUsageUI();
+      toast('已删除账号 '+name);
+    };
+  });
+  $('#usersMask').classList.add('on');closeSide();
+}
+$('#btnUsers').onclick=openUsers;
+$('#btnCloseUsers').onclick=function(){$('#usersMask').classList.remove('on')};
+$('#usersMask').onclick=function(e){if(e.target===$('#usersMask'))$('#usersMask').classList.remove('on')};
+
+/* 隐私政策与免责声明 */
+$('#btnLaw').onclick=function(){$('#lawMask').classList.add('on');closeSide()};
+$('#btnCloseLaw').onclick=function(){$('#lawMask').classList.remove('on')};
+$('#lawMask').onclick=function(e){if(e.target===$('#lawMask'))$('#lawMask').classList.remove('on')};
+$('#lockLaw').onclick=function(){$('#lawMask').classList.add('on')};
 $('#btnCloseSet').onclick=closeSet;
 $('#setMask').onclick=function(e){if(e.target===$('#setMask'))closeSet()};
 $('#btnEye').onclick=function(){var i=$('#apiKey');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'显示':'隐藏'};
@@ -1190,7 +1269,7 @@ $('#btnSaveSet').onclick=function(){
   toast(cfg.key?'已保存(使用自己的 Key)':'已保存(内置 Key)');
 };
 document.addEventListener('keydown',function(e){
-  if(e.key==='Escape'){closeSet();closeSide();closeUser();$('#memMask').classList.remove('on')}
+  if(e.key==='Escape'){closeSet();closeSide();closeUser();$('#memMask').classList.remove('on');$('#usersMask').classList.remove('on');$('#lawMask').classList.remove('on')}
 });
 
 /* 语音输入 */
