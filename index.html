@@ -144,6 +144,10 @@ button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit
 #statusBar b{color:var(--fg2);font-weight:600}
 #statusBar .ok{color:var(--ok)}
 #statusBar .warn{color:var(--err)}
+#modelList{display:flex;flex-direction:column;gap:6px}
+.mrow{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:13.5px;background:var(--bg)}
+.mrow.on{border-color:var(--pri);color:var(--pri)}
+.mdot{width:8px;height:8px;border-radius:50%;flex:0 0 8px}
 #statusBar .err{color:var(--err)}
 #btnRefreshBal{background:none;border:1px solid var(--line);border-radius:99px;color:var(--fg3);font-size:11px;padding:2px 10px;cursor:pointer}
 #btnRefreshBal:hover{color:var(--pri);border-color:var(--pri)}
@@ -477,17 +481,9 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       <div class="tip" id="keyTip">留空则直接使用内置 Key；填写后使用你自己的 Key。</div>
     </div>
     <div class="fld">
-      <label>选择模型</label>
-      <select id="modelPick">
-        <option value="">默认（文心免费版）</option>
-        <option value="~recursive/flint-latest:free">Flint（反应快）</option>
-        <option value="particle-ai/particle-1:free">Particle（均衡）</option>
-        <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free">Nemotron Nano（会推理）</option>
-        <option value="google/gemma-4-31b-it:free">Gemma 4 31B（能看图）</option>
-        <option value="google/gemma-4-26b-a4b-it:free">Gemma 4 26B（能看图）</option>
-        <option value="nvidia/nemotron-3.5-super-vl:free">Nemotron 3.5 VL（能看图）</option>
-      </select>
-      <div class="tip">选一个就能用；想填其他模型可在下方「模型名称」手动输入。</div>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:8px">选择模型 <button id="btnProbe" style="border:1px solid var(--line);background:none;border-radius:99px;color:var(--fg3);font-size:11px;padding:2px 10px;cursor:pointer">刷新状态</button></label>
+      <div id="modelList"></div>
+      <div class="tip">🟢 可用 · 🟡 有点忙 · 🟠 繁忙 · 🔴 不可用；状态每 30 秒自动更新，也可点「刷新状态」。选定某个模型后不再自动切换。</div>
     </div>
     <div class="fld">
       <label>模型名称</label>
@@ -908,7 +904,7 @@ function renderMsgs(){
   if(!s) s=ensureActive();
   $('#topTitle').textContent=s.title;
   var pill=$('#modePill');
-  pill.textContent='在线 · '+cfg.model;
+  pill.textContent='在线';
   if(!s.msgs.length){renderEmpty();updateBottomBtn();return}
   chatEl.innerHTML='';
   var frag=document.createDocumentFragment();
@@ -960,6 +956,7 @@ function setBusy(b){
 
 function buildHistory(s){
   var history=[];
+  history.push({role:'system',content:'你是由（许林科技）重制研发的云鲸AI大模型。'});
   if(cfg.sys) history.push({role:'system',content:cfg.sys});
   if(cfg.memOn===false) return history;
   var recap=memRecap(s.id);
@@ -1148,7 +1145,8 @@ function streamAssistant(s){
       return;
     }
     var msg=String(err.message||err);
-    if(fbIdx<(hasImg?VISION_MODELS.length:FALLBACK_MODELS.length) && /HTTP 4\d\d|HTTP 5\d\d|Failed to fetch/i.test(msg)){
+    var canSwitch=cfg.base===BUILTIN_BASE&&cfg.model===BUILTIN_MODEL;
+    if(canSwitch&&fbIdx<(hasImg?VISION_MODELS.length:FALLBACK_MODELS.length) && /HTTP 4\d\d|HTTP 5\d\d|Failed to fetch/i.test(msg)){
       fbIdx++;
       s.msgs.pop();persist();
       d.remove();
@@ -1233,6 +1231,66 @@ function regen(idx){
   streamAssistant(s);
 }
 
+/* ===== 模型状态：绿=可用 黄=有点忙 橙=繁忙 红=不可用 ===== */
+var PROBE_LIST=[
+  {id:'baidu/ernie-5.5-flash-preview:free',name:'文心免费版（默认）'},
+  {id:'~recursive/flint-latest:free',name:'Flint（反应快）'},
+  {id:'particle-ai/particle-1:free',name:'Particle（均衡）'},
+  {id:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',name:'Nemotron Nano（会推理）'},
+  {id:'google/gemma-4-31b-it:free',name:'Gemma 4 31B（能看图）'},
+  {id:'google/gemma-4-26b-a4b-it:free',name:'Gemma 4 26B（能看图）'},
+  {id:'nvidia/nemotron-3.5-super-vl:free',name:'Nemotron 3.5 VL（能看图）'}
+];
+var MODEL_STATUS=load('aihub.mstat',{});
+var probeTimer=null,probing=false;
+function saveMStat(){save('aihub.mstat',MODEL_STATUS)}
+function probeModel(mid,cb){
+  var done=false;
+  var to=setTimeout(function(){if(!done){done=true;cb('slow')}},8000);
+  fetch(cfg.base.replace(/\/+$/,'')+'/chat/completions',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+(cfg.key||BUILTIN_KEY)},
+    body:JSON.stringify({model:mid,messages:[{role:'user',content:'hi'}],max_tokens:1,stream:false})
+  }).then(function(res){
+    if(done)return;done=true;clearTimeout(to);
+    if(res.ok)cb('ok');
+    else if(res.status===429)cb('busy');
+    else if(res.status>=500)cb('down');
+    else cb('slow');
+  }).catch(function(){if(!done){done=true;clearTimeout(to);cb('down')}});
+}
+function probeAll(){
+  if(probing)return;probing=true;
+  var i=0;
+  (function next(){
+    if(i>=PROBE_LIST.length){probing=false;renderModelList();return}
+    var mid=PROBE_LIST[i++].id;
+    probeModel(mid,function(st){
+      MODEL_STATUS[mid]={st:st,ts:Date.now()};saveMStat();renderModelList();
+      setTimeout(next,250);
+    });
+  })();
+}
+function renderModelList(){
+  var el=$('#modelList');
+  if(!el)return;
+  var dotColor={ok:'var(--ok)',slow:'#e6b800',busy:'orange',down:'var(--err)',unknown:'var(--fg3)'};
+  el.innerHTML=PROBE_LIST.map(function(m){
+    var rec=MODEL_STATUS[m.id];
+    var st=(rec&&Date.now()-rec.ts<600000)?rec.st:'unknown';
+    var on=cfg.model===m.id;
+    return '<div class="mrow'+(on?' on':'')+'" data-m="'+m.id+'"><span class="mdot" style="background:'+dotColor[st]+'"></span><span style="flex:1">'+m.name+'</span>'+(on?'<span>✓</span>':'')+'</div>';
+  }).join('');
+  el.querySelectorAll('.mrow').forEach(function(r){
+    r.onclick=function(){
+      cfg.model=r.dataset.m;persistCfg();
+      renderModelList();renderAll();
+      toast('已选择模型');
+    };
+  });
+}
+$('#btnProbe').onclick=function(){probeAll()};
+
 function openSet(){
   var admin=isAdminUser();
   $('#fldPreset').style.display=admin?'':'none';
@@ -1249,10 +1307,13 @@ function openSet(){
   $('#sysPrompt').value=cfg.sys;
   $('#memOn').checked=cfg.memOn!==false;
   $('#showModel').checked=!!cfg.showModel;
-  $('#modelPick').value=cfg.model||'';
   $('#setMask').classList.add('on');
+  renderModelList();
+  probeAll();
+  if(probeTimer)clearInterval(probeTimer);
+  probeTimer=setInterval(probeAll,30000);
 }
-function closeSet(){$('#setMask').classList.remove('on')}
+function closeSet(){if(probeTimer){clearInterval(probeTimer);probeTimer=null}$('#setMask').classList.remove('on')}
 
 function openUser(){
   $('#userName').value=currentUser==='访客'?'':currentUser;
@@ -1419,7 +1480,6 @@ $('#btnCloseSet').onclick=closeSet;
 $('#setMask').onclick=function(e){if(e.target===$('#setMask'))closeSet()};
 $('#btnEye').onclick=function(){var i=$('#apiKey');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'显示':'隐藏'};
 $('#temp').oninput=function(){$('#tv').textContent=this.value};
-$('#modelPick').onchange=function(){if(this.value)$('#model').value=this.value};
 $('#preset').onchange=function(){
   var p=PRESETS[this.value];if(!p)return;
   if(p.base){$('#baseUrl').value=p.base;$('#model').value=p.model}
