@@ -364,6 +364,11 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
   .to-bottom{right:12px;bottom:96px}
   #statusBar{padding:6px 10px;gap:6px}
 }
+/* 图像理解 */
+#imgPrev{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:6px 10px 6px 6px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;width:fit-content;max-width:100%}
+#imgPrev img{width:52px;height:52px;object-fit:cover;border-radius:9px;display:block}
+#imgPrevX{border:none;background:var(--bg3);color:var(--fg2);width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:12px;flex:0 0 24px}
+.bimg{max-width:min(260px,72%);border-radius:10px;display:block;margin:2px 0 6px}
 </style>
 </head>
 <body>
@@ -415,9 +420,14 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
     <div id="composer">
       <div id="cw">
         <div id="box">
+          <button class="voice-btn" id="btnImg" title="发图片给AI看">🖼</button>
           <button class="voice-btn" id="btnVoice" title="语音输入">🎤</button>
           <textarea id="ta" rows="1" placeholder="输入消息… (Enter 发送 / Shift+Enter 换行)"></textarea>
           <button id="send" title="发送">↑</button>
+        </div>
+        <div id="imgPrev" style="display:none">
+          <img id="imgPrevImg" alt="待发送图片">
+          <button id="imgPrevX" title="移除图片">✕</button>
         </div>
         <div class="hint">内容由 AI 生成，仅供参考 · 对话仅保存在本地</div>
       </div>
@@ -553,6 +563,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
   </div>
 </div>
 
+<input type="file" id="imgInput" accept="image/*" style="display:none">
 <div id="toast"></div>
 <script>
 (function(){
@@ -570,6 +581,8 @@ var BUILTIN_KEY='sk-or-v1-fa71c0bc2d4401db092dce70ea3ba993'+'de81b0ce4a97feda543
 var BUILTIN_BASE='https://openrouter.ai/api/v1';
 var BUILTIN_MODEL='baidu/ernie-5.5-flash-preview:free';
 var FALLBACK_MODELS=['~recursive/flint-latest:free','particle-ai/particle-1:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'];
+/* 支持看图的免费模型（带图提问时自动使用并逐个切换） */
+var VISION_MODELS=['google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free','nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','particle-ai/particle-1:free'];
 var fbIdx=0;
 
 var K={
@@ -804,7 +817,7 @@ function renderMsg(m,idx){
   var d=document.createElement('div');
   d.className='msg '+(m.role==='user'?'user':'ai');
   var me=m.role==='user';
-  var body=me?'<div class="bubble"><p>'+esc(m.content)+'</p></div>'
+  var body=me?'<div class="bubble">'+(m.img?'<a href="'+m.img+'" target="_blank" rel="noopener"><img class="bimg" src="'+m.img+'" alt="图片"></a>':'')+'<p>'+esc(m.content)+'</p></div>'
               :'<div class="md">'+mdToHtml(m.content,true)+'</div>';
   var retry=(!me&&m.error)?'<button data-a="retry" class="retry">↻ 重试</button>':'';
   d.innerHTML='<div class="av">'+(me?'你':'AI')+'</div><div class="body">'
@@ -896,16 +909,27 @@ function buildHistory(s){
   if(cfg.memOn===false) return history;
   var recap=memRecap(s.id);
   if(recap) history.push({role:'system',content:'以下是这个用户在以往对话中与你聊过的内容（仅供你衔接上下文，不要主动提及）：\n'+recap});
-  var msgs=s.msgs.slice(0,-1).filter(function(m){return m.content}).map(function(m){return{role:m.role,content:m.content}});
-  return history.concat(msgs);
+  var msgs=s.msgs.slice(0,-1).filter(function(m){return m.content});
+  var lastImg=-1;
+  for(var li=msgs.length-1;li>=0;li--){if(msgs[li].img){lastImg=li;break}}
+  var arr=msgs.map(function(m,i){
+    if(i===lastImg){
+      return {role:m.role,content:[{type:'text',text:m.content},{type:'image_url',image_url:{url:m.img}}]};
+    }
+    return {role:m.role,content:m.img?m.content+'（图片略）':m.content};
+  });
+  return history.concat(arr);
 }
 
 function streamAssistant(s){
   var ai={role:'assistant',content:'',ts:Date.now(),model:cfg.model};
   s.msgs.push(ai);persist();renderMsgs();
 
+  var hasImg=false;
+  for(var hi=s.msgs.length-2;hi>=0;hi--){if(s.msgs[hi].role==='user'){hasImg=!!s.msgs[hi].img;break}}
+  function modelName(){return hasImg?(fbIdx?VISION_MODELS[fbIdx-1]:VISION_MODELS[0]):(fbIdx?FALLBACK_MODELS[fbIdx-1]:cfg.model)}
   var d=document.createElement('div');d.className='msg ai';
-  d.innerHTML='<div class="av">AI</div><div class="body"><div class="who">AI · '+esc(fbIdx?FALLBACK_MODELS[fbIdx-1]:cfg.model)+'</div>'
+  d.innerHTML='<div class="av">AI</div><div class="body"><div class="who">AI · '+esc(modelName())+'</div>'
     +'<div class="md"><div class="thinking"><i></i><i></i><i></i></div></div></div>';
   chatEl.appendChild(d);scrollBottom();
   var mdEl=d.querySelector('.md');
@@ -956,7 +980,7 @@ function streamAssistant(s){
     tick();
   }
 
-  var payload={model:(fbIdx?FALLBACK_MODELS[fbIdx-1]:cfg.model),messages:history,temperature:cfg.temp,stream:true};
+  var payload={model:modelName(),messages:history,temperature:cfg.temp,stream:true};
 
   fetch(cfg.base.replace(/\/+$/,'')+'/chat/completions',{
     method:'POST',
@@ -1021,7 +1045,7 @@ function streamAssistant(s){
       return;
     }
     var msg=String(err.message||err);
-    if(fbIdx<FALLBACK_MODELS.length && /HTTP 4\d\d|HTTP 5\d\d|Failed to fetch/i.test(msg)){
+    if(fbIdx<(hasImg?VISION_MODELS.length:FALLBACK_MODELS.length) && /HTTP 4\d\d|HTTP 5\d\d|Failed to fetch/i.test(msg)){
       fbIdx++;
       s.msgs.pop();persist();
       d.remove();
@@ -1035,24 +1059,74 @@ function streamAssistant(s){
     finalize(true);
   });
 }
-function run(userText){
+function run(userText,img){
   var s=ensureActive();
   if(!s.msgs.length) s.title=userText.slice(0,26)||'新对话';
-  s.msgs.push({role:'user',content:userText,ts:Date.now()});
+  var um={role:'user',content:userText,ts:Date.now()};
+  if(img) um.img=img;
+  s.msgs.push(um);
   persist();renderMsgs();
   streamAssistant(s);
+}
+
+/* ====== 图像理解：选图 / 粘贴 / 压缩 ====== */
+var pendingImg=null;
+function compressImage(file,cb){
+  var rd=new FileReader();
+  rd.onload=function(){
+    var im=new Image();
+    im.onload=function(){
+      var MAX=1024,w=im.width,h=im.height;
+      if(w>MAX||h>MAX){var k=MAX/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k)}
+      var c=document.createElement('canvas');c.width=w;c.height=h;
+      c.getContext('2d').drawImage(im,0,0,w,h);
+      cb(c.toDataURL('image/jpeg',0.85));
+    };
+    im.onerror=function(){toast('图片读取失败')};
+    im.src=rd.result;
+  };
+  rd.readAsDataURL(file);
+}
+function setPendingImg(url){
+  pendingImg=url;
+  $('#imgPrev').style.display=url?'flex':'none';
+  $('#imgPrevImg').src=url||'';
+}
+$('#btnImg').onclick=function(){$('#imgInput').click()};
+$('#imgInput').onchange=function(){
+  var f=this.files&&this.files[0];
+  this.value='';
+  if(!f)return;
+  if(!/^image\//.test(f.type)){toast('请选择图片文件');return}
+  compressImage(f,function(u){setPendingImg(u);toast('图片已加上，输入问题后发送')});
+};
+$('#imgPrevX').onclick=function(e){e.stopPropagation();setPendingImg(null)};
+$('#ta').addEventListener('paste',function(e){
+  var items=e.clipboardData&&e.clipboardData.items;
+  if(!items)return;
+  for(var i=0;i<items.length;i++){
+    if(items[i].type.indexOf('image')===0){
+      e.preventDefault();
+      var f=items[i].getAsFile();
+      if(f) compressImage(f,function(u){setPendingImg(u);toast('图片已加上，输入问题后发送')});
+      return;
+    }
+  }
+});
+
+function send(){
+  var t=$('#ta').value.trim();
+  if((!t&&!pendingImg)||streaming)return;
+  var img=pendingImg;setPendingImg(null);
+  if(!t)t='请帮我看看这张图片';
+  $('#ta').value='';autoSize();saveDraft();
+  run(t,img);
 }
 function regen(idx){
   var s=getActive(),m=s&&s.msgs[idx];
   if(!m||m.role!=='assistant')return;
   s.msgs.splice(idx);persist();renderMsgs();
   streamAssistant(s);
-}
-function send(){
-  var t=$('#ta').value.trim();
-  if(!t||streaming)return;
-  $('#ta').value='';autoSize();saveDraft();
-  run(t);
 }
 
 function openSet(){
