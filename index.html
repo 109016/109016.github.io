@@ -30,7 +30,7 @@ html[data-theme="dark"]{
   --panel:rgba(17,24,50,.82);
   --card:#141c38;
   --user-bubble:linear-gradient(135deg,#3d6bff,#7c5cff);
-  --shadow:0 10px 34px -18px rgba(0,0,0,.6);
+  --shadow:0 6px 22px -14px rgba(0,0,0,.5);
   --shadow-lg:0 24px 70px -30px rgba(0,0,0,.7);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -144,6 +144,7 @@ button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit
 #statusBar b{color:var(--fg2);font-weight:600}
 #statusBar .ok{color:var(--ok)}
 #statusBar .warn{color:var(--err)}
+#chat{overscroll-behavior:contain}
 #modelList{display:flex;flex-direction:column;gap:6px}
 .mrow{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:13.5px;background:var(--bg)}
 .mrow.on{border-color:var(--pri);color:var(--pri)}
@@ -404,6 +405,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       <button class="sf-btn" id="btnExport">📤 导出当前对话</button>
       <button class="sf-btn" id="btnMem">🧠 跨对话记忆</button>
       <button class="sf-btn" id="btnUsers" style="display:none">👥 账号管理</button>
+      <button class="sf-btn" id="btnLab" style="display:none">🧪 测试台</button>
       <button class="sf-btn" id="btnClear">🗑️ 清空当前账号数据</button>
       <button class="sf-btn" id="btnLaw" style="font-size:12px">📜 隐私政策 · 免责声明</button>
     </div>
@@ -522,6 +524,42 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
   </div>
 </div>
 
+<!-- 测试台（管理员） -->
+<div class="mask" id="labMask">
+  <div class="modal" style="max-width:460px">
+    <h3>🧪 测试台</h3>
+    <p class="sub">管理员专用：调整额度参数、重置用量、测试模型连通。</p>
+    <div class="fld">
+      <label>普通用户每日额度（元/天）</label>
+      <input id="labQuota" type="number" min="0" step="1" style="width:100%">
+    </div>
+    <div class="fld">
+      <label>单价（元 / 百万 token）</label>
+      <input id="labPrice" type="number" min="0.1" step="0.1" style="width:100%">
+      <div class="tip">改完点「保存参数」立即生效，所有人可见新额度。</div>
+    </div>
+    <div class="btns" style="justify-content:flex-start;gap:8px;flex-wrap:wrap">
+      <button class="btn pri" id="labSave">保存参数</button>
+      <button class="btn" id="labResetMe">重置我的今日用量</button>
+      <button class="btn" id="labResetAll">重置所有人今日用量</button>
+    </div>
+    <div class="fld">
+      <label>模型状态缓存</label>
+      <div class="btns" style="justify-content:flex-start;gap:8px">
+        <button class="btn" id="labClearStat">清除状态缓存</button>
+        <button class="btn" id="labProbe">重新检测全部模型</button>
+      </div>
+    </div>
+    <div class="fld">
+      <label>本地存储占用</label>
+      <div id="labStorage" style="font-size:13px;color:var(--fg2)">…</div>
+    </div>
+    <div class="btns">
+      <button class="btn pri" id="labClose">关闭</button>
+    </div>
+  </div>
+</div>
+
 <!-- 账号弹窗 -->
 <div class="mask" id="userMask">
   <div class="modal" style="max-width:400px">
@@ -614,8 +652,9 @@ var K={
   s:'aihub.sessions',a:'aihub.active',c:'aihub.cfg',u:'aihub.usage',theme:'aihub.theme',m:'aihub.mem'
 };
 
-/* 普通用户每日额度：¥10，按 ¥1/百万token 折算 = 1000万 token；管理员不限 */
-var QUOTA_TOKENS=10000000;
+/* 普通用户每日额度：默认 ¥10/天、¥1/百万token；管理员可在测试台调整 */
+var QUOTA=load('aihub.quota',{yuan:10,price:1});
+function quotaTokens(){return (QUOTA.yuan||0)*1000000/(QUOTA.price||1)}
 
 var PERSONA_VER=1;
 var DEF_SYS='';
@@ -686,8 +725,8 @@ function rollDay(){
 function quotaOk(){
   if(isAdminUser())return true;
   rollDay();
-  if((usage.dayTokens||0)>=QUOTA_TOKENS){
-    toast('今日免费额度已用完（¥10/天），明天再来吧');
+  if((usage.dayTokens||0)>=quotaTokens()){
+    toast('今日额度已用完（¥'+QUOTA.yuan+'/天），明天再来吧');
     return false;
   }
   return true;
@@ -923,7 +962,7 @@ function isAdminUser(){
 }
 function applyAdminUI(){
   var admin=isAdminUser();
-  ['btnClear','btnMem','btnUsers'].forEach(function(id){
+  ['btnClear','btnMem','btnUsers','btnLab'].forEach(function(id){
     var el=document.getElementById(id);
     if(el) el.style.display=admin?'':'none';
   });
@@ -945,7 +984,7 @@ function restoreDraft(){
   $('#ta').value=typeof v==='string'?v:'';
   autoSize();updateBottomBtn();
 }
-chatEl.addEventListener('scroll',updateBottomBtn);
+chatEl.addEventListener('scroll',updateBottomBtn,{passive:true});
 $('#btnBottom').onclick=function(){scrollBottom();$('#ta').focus()};
 
 var ctrl=null,streaming=false;
@@ -1260,6 +1299,7 @@ function probeModel(mid,cb){
   }).catch(function(){if(!done){done=true;clearTimeout(to);cb('down')}});
 }
 function probeAll(){
+  if(cfg.base!==BUILTIN_BASE){renderModelList();return}
   if(probing)return;probing=true;
   var i=0;
   (function next(){
@@ -1469,6 +1509,57 @@ function openUsers(){
   $('#usersMask').classList.add('on');closeSide();
 }
 $('#btnUsers').onclick=openUsers;
+
+/* ===== 测试台（管理员） ===== */
+function openLab(){
+  $('#labQuota').value=QUOTA.yuan;
+  $('#labPrice').value=QUOTA.price;
+  var total=0;
+  try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);total+=(localStorage.getItem(k)||'').length+k.length}}catch(e){}
+  $('#labStorage').textContent='约 '+(total/1024).toFixed(1)+' KB（全部账号合计，图片占大头）';
+  $('#labMask').classList.add('on');closeSide();
+}
+$('#btnLab').onclick=openLab;
+$('#labClose').onclick=function(){$('#labMask').classList.remove('on')};
+$('#labMask').onclick=function(e){if(e.target===$('#labMask'))$('#labMask').classList.remove('on')};
+$('#labSave').onclick=function(){
+  var y=parseFloat($('#labQuota').value);
+  var pr=parseFloat($('#labPrice').value);
+  if(!(y>=0)||!(pr>0)){toast('请填写有效的额度和单价');return}
+  QUOTA.yuan=y;QUOTA.price=pr;save('aihub.quota',QUOTA);
+  updateUsageUI();
+  toast('已保存：每日 ¥'+y+'，单价 ¥'+pr+'/百万token');
+};
+$('#labResetMe').onclick=function(){
+  usage.dayTokens=0;persistUsage();updateUsageUI();
+  toast('已重置你的今日用量');
+};
+$('#labResetAll').onclick=function(){
+  var v=prompt('将重置本机所有账号的今日用量（不影响总额累计）。\n请输入 OK 确认：');
+  if(v!=='OK'){toast('已取消');return}
+  var n=0;
+  try{
+    for(var i=localStorage.length-1;i>=0;i--){
+      var k=localStorage.key(i);
+      if(k&&k.indexOf('aihub.usage@')===0){
+        var u=load(k,{tokens:0,calls:0});
+        u.dayTokens=0;u.day='';
+        save(k,u);n++;
+      }
+    }
+  }catch(e){}
+  usage.dayTokens=0;persistUsage();updateUsageUI();
+  toast('已重置 '+n+' 个账号的今日用量');
+};
+$('#labClearStat').onclick=function(){
+  try{localStorage.removeItem('aihub.mstat')}catch(e){}
+  MODEL_STATUS={};renderModelList();
+  toast('已清除模型状态缓存');
+};
+$('#labProbe').onclick=function(){
+  $('#labMask').classList.remove('on');
+  openSet();probeAll();
+};
 $('#btnCloseUsers').onclick=function(){$('#usersMask').classList.remove('on')};
 $('#usersMask').onclick=function(e){if(e.target===$('#usersMask'))$('#usersMask').classList.remove('on')};
 
@@ -1498,7 +1589,7 @@ $('#btnSaveSet').onclick=function(){
   toast(cfg.key?'已保存(使用自己的 Key)':'已保存(内置 Key)');
 };
 document.addEventListener('keydown',function(e){
-  if(e.key==='Escape'){closeSet();closeSide();closeUser();$('#memMask').classList.remove('on');$('#usersMask').classList.remove('on');$('#lawMask').classList.remove('on')}
+  if(e.key==='Escape'){closeSet();closeSide();closeUser();$('#memMask').classList.remove('on');$('#usersMask').classList.remove('on');$('#lawMask').classList.remove('on');$('#labMask').classList.remove('on')}
 });
 
 /* 语音输入 */
@@ -1527,11 +1618,11 @@ function updateUsageUI(){
     q.textContent='不限';q.className='ok';
   }else{
     rollDay();
-    var left=QUOTA_TOKENS-(usage.dayTokens||0);
+    var left=quotaTokens()-(usage.dayTokens||0);
     if(left<0)left=0;
-    var yuan=left/1000000;
-    q.textContent=yuan<=0?'今日已用完':'今日 ¥'+yuan.toFixed(2);
-    q.className=yuan>0.5?'ok':'warn';
+    var yuan=left*(QUOTA.price||1)/1000000;
+    q.textContent=yuan<=0.005?'今日已用完':'今日 ¥'+yuan.toFixed(2);
+    q.className=yuan>0.05?'ok':'warn';
   }
 }
 
