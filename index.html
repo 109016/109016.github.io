@@ -641,8 +641,9 @@ var PAGE_PWD='Xh20140525';
 /* ====== 内置接口：OpenRouter（免费模型，不花钱） ====== */
 var BUILTIN_KEY='sk-or-v1-fa71c0bc2d4401db092dce70ea3ba993'+'de81b0ce4a97feda54362fe3d19a4c63';
 var BUILTIN_BASE='https://openrouter.ai/api/v1';
-var BUILTIN_MODEL='baidu/ernie-5.5-flash-preview:free';
-var FALLBACK_MODELS=['~recursive/flint-latest:free','particle-ai/particle-1:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'];
+var BUILTIN_MODEL='~recursive/flint-latest:free';
+var OLD_BUILTIN_MODEL='baidu/ernie-5.5-flash-preview:free'; /* 已下架，仅用于老配置迁移 */
+var FALLBACK_MODELS=['particle-ai/particle-1:free','nvidia/nemotron-3.5-lightning:free','google/gemma-4-31b-it:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'];
 /* 支持看图的免费模型（带图提问时自动使用并逐个切换） */
 var VISION_MODELS=['google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free','nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','particle-ai/particle-1:free'];
 var fbIdx=0;
@@ -661,7 +662,7 @@ var DEF_SYS='';
 
 var PRESETS={
   pollinations:{base:'https://text.pollinations.ai/openai',model:'openai-fast'},
-  openrouter:{base:'https://openrouter.ai/api/v1',model:'baidu/ernie-5.5-flash-preview:free'},
+  openrouter:{base:'https://openrouter.ai/api/v1',model:'~recursive/flint-latest:free'},
   deepseek:{base:'https://api.deepseek.com/v1',model:'deepseek-chat'},
   moonshot:{base:'https://api.moonshot.cn/v1',model:'moonshot-v1-8k'},
   qwen:{base:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen-plus'},
@@ -705,6 +706,7 @@ function loadAccountData(){
   cfg.base=cfg.base||BUILTIN_BASE;
   cfg.key=cfg.key||'';
   cfg.model=cfg.model||BUILTIN_MODEL;
+  if(cfg.model===OLD_BUILTIN_MODEL){cfg.model=BUILTIN_MODEL;save(ns(K.c),cfg)} /* 老配置迁移：ernie 免费版已下架 */
   cfg.temp=typeof cfg.temp==='number'?cfg.temp:0.8;
   if(cfg.sysVer!==PERSONA_VER){cfg.sys='';cfg.sysVer=PERSONA_VER;save(ns(K.c),cfg)}
   cfg.sys=typeof cfg.sys==='string'?cfg.sys:'';
@@ -1131,7 +1133,11 @@ function streamAssistant(s){
     function pump(){
       return reader.read().then(function(r){
         if(r.done){
-          if(typeTarget.length===0){ fullText=''; finalize(false); }
+          if(typeTarget.length===0){
+            fullText='> ⚠️ **模型没有返回内容**\n>\n> 点「重试」再试一次，或到设置里换个模型。\n';
+            ai.content=fullText;
+            finalize(true);
+          }
           return;
         }
         buf+=dec.decode(r.value,{stream:true});
@@ -1192,9 +1198,16 @@ function streamAssistant(s){
             streamAssistant(s);
       return;
     }
-    var note='> ⚠️ **接口调用失败**\n>\n> 详情：`'+msg+'`\n>\n> 常见原因：Key 失效 / 余额不足 / 网络不通 / 浏览器拦截跨域请求。\n';
+    var friendly='';
+    if(/free-models-per-day|Rate limit/i.test(msg)){
+      friendly='> ⚠️ **今天的免费额度用完了**\n>\n> 内置免费 Key 每天约 50 条，明天自动恢复；也可以在设置里填自己的 OpenRouter Key 继续用。\n';
+    }else if(/unavailable for free|HTTP 404/i.test(msg)){
+      friendly='> ⚠️ **这个免费模型已下架**\n>\n> 到设置 → 模型列表里换一个绿点的模型。\n';
+    }
+    var note=friendly||('> ⚠️ **接口调用失败**\n>\n> 详情：`'+msg+'`\n>\n> 常见原因：Key 失效 / 余额不足 / 网络不通 / 浏览器拦截跨域请求。\n');
+    ai.content=note;
     mdEl.innerHTML=mdToHtml(note,true);
-    fullText='';
+    fullText=note;
     finalize(true);
   });
 }
@@ -1272,9 +1285,11 @@ function regen(idx){
 
 /* ===== 模型状态：绿=可用 黄=有点忙 橙=繁忙 红=不可用 ===== */
 var PROBE_LIST=[
-  {id:'baidu/ernie-5.5-flash-preview:free',name:'文心免费版（默认）'},
-  {id:'~recursive/flint-latest:free',name:'Flint（反应快）'},
+  {id:'~recursive/flint-latest:free',name:'Flint（默认·反应快）'},
+  {id:'recursive/flint-v1.1:free',name:'Flint 1.1'},
   {id:'particle-ai/particle-1:free',name:'Particle（均衡）'},
+  {id:'nvidia/nemotron-3.5-lightning:free',name:'Nemotron 3.5 Lightning（快）'},
+  {id:'nvidia/nemotron-3-ultra-550b-a55b:free',name:'Nemotron 3 Ultra（大杯）'},
   {id:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',name:'Nemotron Nano（会推理）'},
   {id:'google/gemma-4-31b-it:free',name:'Gemma 4 31B（能看图）'},
   {id:'google/gemma-4-26b-a4b-it:free',name:'Gemma 4 26B（能看图）'},
