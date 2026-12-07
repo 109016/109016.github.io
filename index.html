@@ -143,6 +143,7 @@ button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit
 #statusBar span{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--bg3) 70%,transparent)}
 #statusBar b{color:var(--fg2);font-weight:600}
 #statusBar .ok{color:var(--ok)}
+#statusBar .warn{color:var(--err)}
 #statusBar .err{color:var(--err)}
 #btnRefreshBal{background:none;border:1px solid var(--line);border-radius:99px;color:var(--fg3);font-size:11px;padding:2px 10px;cursor:pointer}
 #btnRefreshBal:hover{color:var(--pri);border-color:var(--pri)}
@@ -202,8 +203,10 @@ button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit
 .thinking i{width:6px;height:6px;border-radius:50%;background:linear-gradient(var(--pri),var(--acc));animation:b 1.2s infinite}
 .thinking i:nth-child(2){animation-delay:.2s}.thinking i:nth-child(3){animation-delay:.4s}
 @keyframes b{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
-.type-cursor{display:inline-block;width:2px;height:1em;background:var(--pri);margin-left:1px;vertical-align:-2px;animation:blink .8s step-end infinite}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+.type-dots{display:inline-flex;gap:3px;margin-left:5px;vertical-align:1px}
+.type-dots i{width:4px;height:4px;border-radius:50%;background:var(--pri);animation:dotGlow 1.2s infinite}
+.type-dots i:nth-child(2){animation-delay:.2s}.type-dots i:nth-child(3){animation-delay:.4s}
+@keyframes dotGlow{0%,100%{opacity:.2}50%{opacity:1}}
 
 /* Markdown */
 .md{font-size:14.6px;word-break:break-word}
@@ -416,7 +419,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
     <div id="statusBar">
       <span>🪙 Tokens: <b id="statTokens">0</b></span>
       <span>💬 次数: <b id="statCalls">0</b></span>
-      <span>💰 模型: <b id="statBalance" class="ok">免费</b></span>
+      <span>💰 额度: <b id="statBalance" class="ok">免费</b></span>
       <span style="color:var(--warn)">🤖 内容由 AI 生成，仅供参考</span>
       <button id="btnRefreshBal">刷新状态</button>
     </div>
@@ -447,8 +450,8 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
 <div class="mask" id="setMask">
   <div class="modal">
     <h3>设置</h3>
-    <p class="sub">已内置 OpenRouter 免费模型，不花钱、打开即用；也可换成任意 OpenAI 兼容接口。</p>
-    <div class="fld">
+    <p class="sub" id="setSub">已内置 OpenRouter 免费模型，不花钱、打开即用；也可换成任意 OpenAI 兼容接口。</p>
+    <div class="fld" id="fldPreset">
       <label>服务商预设</label>
       <select id="preset">
         <option value="openrouter">OpenRouter · 内置(免费模型)</option>
@@ -460,18 +463,31 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
         <option value="custom">自定义 / 本地模型(Ollama、vLLM…)</option>
       </select>
     </div>
-    <div class="fld">
+    <div class="fld" id="fldBase">
       <label>API Base URL</label>
       <input id="baseUrl" placeholder="https://openrouter.ai/api/v1">
       <div class="tip">结尾不要带 <code>/chat/completions</code>，程序会自动拼接。</div>
     </div>
-    <div class="fld">
+    <div class="fld" id="fldKey">
       <label>API Key</label>
       <div class="row">
         <input id="apiKey" type="password" placeholder="留空使用内置 Key">
         <button class="btn" style="flex:0 0 62px" id="btnEye">显示</button>
       </div>
       <div class="tip" id="keyTip">留空则直接使用内置 Key；填写后使用你自己的 Key。</div>
+    </div>
+    <div class="fld">
+      <label>选择模型</label>
+      <select id="modelPick">
+        <option value="">默认（文心免费版）</option>
+        <option value="~recursive/flint-latest:free">Flint（反应快）</option>
+        <option value="particle-ai/particle-1:free">Particle（均衡）</option>
+        <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free">Nemotron Nano（会推理）</option>
+        <option value="google/gemma-4-31b-it:free">Gemma 4 31B（能看图）</option>
+        <option value="google/gemma-4-26b-a4b-it:free">Gemma 4 26B（能看图）</option>
+        <option value="nvidia/nemotron-3.5-super-vl:free">Nemotron 3.5 VL（能看图）</option>
+      </select>
+      <div class="tip">选一个就能用；想填其他模型可在下方「模型名称」手动输入。</div>
     </div>
     <div class="fld">
       <label>模型名称</label>
@@ -491,6 +507,12 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
         启用跨对话记忆（新对话能记得之前聊过的内容）
       </label>
       <div class="tip">关闭后 AI 只看当前对话；已存的记忆可在侧边栏「🧠 跨对话记忆」里查看或清空。</div>
+    </div>
+    <div class="fld">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="showModel" style="width:auto;margin:0">
+        在消息上显示模型名称（默认关）
+      </label>
     </div>
     <div class="fld">
       <label>系统提示词(人设，留空 = 默认助手风格)</label>
@@ -596,6 +618,9 @@ var K={
   s:'aihub.sessions',a:'aihub.active',c:'aihub.cfg',u:'aihub.usage',theme:'aihub.theme',m:'aihub.mem'
 };
 
+/* 普通用户每日额度：¥10，按 ¥1/百万token 折算 = 1000万 token；管理员不限 */
+var QUOTA_TOKENS=10000000;
+
 var PERSONA_VER=1;
 var DEF_SYS='';
 
@@ -650,12 +675,27 @@ function loadAccountData(){
   cfg.sys=typeof cfg.sys==='string'?cfg.sys:'';
   cfg.memOn=cfg.memOn!==false;
   usage=load(ns(K.u),{tokens:0,calls:0});
+  usage.dayTokens=usage.dayTokens||0;usage.day=usage.day||'';
   sessions=load(ns(K.s),[]);
   activeId=load(ns(K.a),null);
 }
 function persist(){save(ns(K.s),sessions);save(ns(K.a),activeId)}
 function persistCfg(){save(ns(K.c),cfg)}
 function persistUsage(){save(ns(K.u),usage)}
+function rollDay(){
+  var n=new Date();
+  var ds=n.getFullYear()+'-'+(n.getMonth()+1)+'-'+n.getDate();
+  if(usage.day!==ds){usage.day=ds;usage.dayTokens=0;persistUsage()}
+}
+function quotaOk(){
+  if(isAdminUser())return true;
+  rollDay();
+  if((usage.dayTokens||0)>=QUOTA_TOKENS){
+    toast('今日免费额度已用完（¥10/天），明天再来吧');
+    return false;
+  }
+  return true;
+}
 
 function pushMem(sid,q,a){
   if(cfg.memOn===false)return;
@@ -827,7 +867,7 @@ function renderMsg(m,idx){
               :'<div class="md">'+mdToHtml(m.content,true)+'</div>';
   var retry=(!me&&m.error)?'<button data-a="retry" class="retry">↻ 重试</button>':'';
   d.innerHTML='<div class="av">'+(me?'你':'AI')+'</div><div class="body">'
-    +'<div class="who">'+(me?'你':'AI')+(me?'':' · '+esc(m.model||''))+'</div>'+body
+    +'<div class="who">'+(me?'你':'AI')+(me?'':(cfg.showModel&&m.model?' · '+esc(m.model||''):''))+'</div>'+body
     +'<div class="acts">'
     +'<button data-a="copy">⧉ 复制</button>'
     +(me?'<button data-a="edit">✎ 改写重发</button>':'<button data-a="regen">↻ 重新生成</button>')
@@ -887,7 +927,7 @@ function isAdminUser(){
 }
 function applyAdminUI(){
   var admin=isAdminUser();
-  ['btnSet','btnSet2','btnClear','btnMem','btnUsers'].forEach(function(id){
+  ['btnClear','btnMem','btnUsers'].forEach(function(id){
     var el=document.getElementById(id);
     if(el) el.style.display=admin?'':'none';
   });
@@ -965,6 +1005,7 @@ function streamAssistant(s){
   ctrl=new AbortController();
   var timeout=setTimeout(function(){ctrl&&ctrl.abort('timeout')},60000);
   var done=false;
+  var usageSeen=false;
   var fullText='';
   var typedText='';
   var typeTarget='';
@@ -978,6 +1019,13 @@ function streamAssistant(s){
     if(err) ai.error=true; else delete ai.error;
     /* 模型一个字都没回时，也标成可重试，避免留下删不掉的空气泡 */
     if(!final) ai.error=true;
+    if(!usageSeen && final){
+      /* 接口没回报用量时按字符数估算，保证每日额度照常计算 */
+      var est=Math.ceil((qText.length+final.length)/2);
+      usage.tokens+=est;
+      usage.dayTokens=(usage.dayTokens||0)+est;
+      persistUsage();updateUsageUI();
+    }
     if(!err && final && final.length>1 && !ai.error){ pushMem(s.id,qText,final); }
     persist();setBusy(false);ctrl=null;
     renderMsgs();
@@ -994,7 +1042,7 @@ function streamAssistant(s){
     function paint(){
       paintQueued=false;
       mdEl.innerHTML=mdToHtml(typedText,true);
-      var cur=document.createElement('span');cur.className='type-cursor';mdEl.appendChild(cur);
+      var cur=document.createElement('span');cur.className='type-dots';cur.innerHTML='<i></i><i></i><i></i>';mdEl.appendChild(cur);
       scrollBottom();
     }
     function tick(){
@@ -1014,7 +1062,7 @@ function streamAssistant(s){
         delay=140;
       }else if(Math.random()<0.02){
         /* 偶尔停顿一下，像在思考 */
-        delay=90+Math.random()*180;
+        delay=1000+Math.random()*2000;
       }else{
         var remain=typeTarget.length-typedText.length;
         var n=remain>300?3:remain>80?2:1;
@@ -1067,8 +1115,11 @@ function streamAssistant(s){
               if(!typeActive){ startTypewriter(); }
             }
             if(j.usage){
-              usage.tokens+=(j.usage.total_tokens||0);
+              var tk=(j.usage.total_tokens||0);
+              usage.tokens+=tk;
+              usage.dayTokens=(usage.dayTokens||0)+tk;
               usage.calls++;
+              usageSeen=true;
               persistUsage();updateUsageUI();
             }
           }catch(e){}
@@ -1086,7 +1137,7 @@ function streamAssistant(s){
         finalize(false);
       }
     },60);
-    setTimeout(function(){ if(!done){clearInterval(wait); typedText=fullText; finalize(false);} },3000);
+    setTimeout(function(){ if(!done){clearInterval(wait); typedText=fullText; finalize(false);} },8000);
   }).catch(function(err){
     clearTimeout(timeout);
     if(err.name==='AbortError'){
@@ -1101,8 +1152,7 @@ function streamAssistant(s){
       fbIdx++;
       s.msgs.pop();persist();
       d.remove();
-      toast('当前模型繁忙，自动换一个试试…');
-      streamAssistant(s);
+            streamAssistant(s);
       return;
     }
     var note='> ⚠️ **接口调用失败**\n>\n> 详情：`'+msg+'`\n>\n> 常见原因：Key 失效 / 余额不足 / 网络不通 / 浏览器拦截跨域请求。\n';
@@ -1112,6 +1162,7 @@ function streamAssistant(s){
   });
 }
 function run(userText,img){
+  if(!quotaOk())return;
   var s=ensureActive();
   if(!s.msgs.length) s.title=userText.slice(0,26)||'新对话';
   var um={role:'user',content:userText,ts:Date.now()};
@@ -1175,6 +1226,7 @@ function send(){
   run(t,img);
 }
 function regen(idx){
+  if(!quotaOk())return;
   var s=getActive(),m=s&&s.msgs[idx];
   if(!m||m.role!=='assistant')return;
   s.msgs.splice(idx);persist();renderMsgs();
@@ -1182,6 +1234,13 @@ function regen(idx){
 }
 
 function openSet(){
+  var admin=isAdminUser();
+  $('#fldPreset').style.display=admin?'':'none';
+  $('#fldBase').style.display=admin?'':'none';
+  $('#fldKey').style.display=admin?'':'none';
+  $('#setSub').textContent=admin
+    ?'已内置 OpenRouter 免费模型；管理员可自定义任意 OpenAI 兼容接口。'
+    :'选一个喜欢的模型就能用，接口由本站内置，免费。';
   $('#baseUrl').value=cfg.base;
   $('#apiKey').value=cfg.key;
   $('#model').value=cfg.model;
@@ -1189,6 +1248,8 @@ function openSet(){
   $('#tv').textContent=cfg.temp;
   $('#sysPrompt').value=cfg.sys;
   $('#memOn').checked=cfg.memOn!==false;
+  $('#showModel').checked=!!cfg.showModel;
+  $('#modelPick').value=cfg.model||'';
   $('#setMask').classList.add('on');
 }
 function closeSet(){$('#setMask').classList.remove('on')}
@@ -1358,6 +1419,7 @@ $('#btnCloseSet').onclick=closeSet;
 $('#setMask').onclick=function(e){if(e.target===$('#setMask'))closeSet()};
 $('#btnEye').onclick=function(){var i=$('#apiKey');i.type=i.type==='password'?'text':'password';this.textContent=i.type==='password'?'显示':'隐藏'};
 $('#temp').oninput=function(){$('#tv').textContent=this.value};
+$('#modelPick').onchange=function(){if(this.value)$('#model').value=this.value};
 $('#preset').onchange=function(){
   var p=PRESETS[this.value];if(!p)return;
   if(p.base){$('#baseUrl').value=p.base;$('#model').value=p.model}
@@ -1370,6 +1432,7 @@ $('#btnSaveSet').onclick=function(){
   cfg.temp=parseFloat($('#temp').value);
   cfg.sys=$('#sysPrompt').value;
   cfg.memOn=$('#memOn').checked;
+  cfg.showModel=$('#showModel').checked;
   persistCfg();
   closeSet();renderAll();
   toast(cfg.key?'已保存(使用自己的 Key)':'已保存(内置 Key)');
@@ -1399,6 +1462,17 @@ initVoice();
 function updateUsageUI(){
   $('#statTokens').textContent=usage.tokens>=1000?(usage.tokens/1000).toFixed(1)+'k':usage.tokens;
   $('#statCalls').textContent=usage.calls;
+  var q=$('#statBalance');
+  if(isAdminUser()){
+    q.textContent='不限';q.className='ok';
+  }else{
+    rollDay();
+    var left=QUOTA_TOKENS-(usage.dayTokens||0);
+    if(left<0)left=0;
+    var yuan=left/1000000;
+    q.textContent=yuan<=0?'今日已用完':'今日 ¥'+yuan.toFixed(2);
+    q.className=yuan>0.5?'ok':'warn';
+  }
 }
 
 loadAccountData();
