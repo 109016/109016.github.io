@@ -936,12 +936,12 @@ function buildHistory(s){
 }
 
 function streamAssistant(s){
-  var ai={role:'assistant',content:'',ts:Date.now(),model:cfg.model};
-  s.msgs.push(ai);persist();renderMsgs();
-
   var hasImg=false;
   for(var hi=s.msgs.length-2;hi>=0;hi--){if(s.msgs[hi].role==='user'){hasImg=!!s.msgs[hi].img;break}}
   function modelName(){return hasImg?(fbIdx?VISION_MODELS[fbIdx-1]:VISION_MODELS[0]):(fbIdx?FALLBACK_MODELS[fbIdx-1]:cfg.model)}
+  var ai={role:'assistant',content:'',ts:Date.now(),model:modelName()};
+  s.msgs.push(ai);persist();renderMsgs();
+
   /* 复用 renderMsgs 已渲染的最后一条 AI 消息，避免出现两个 AI 头像 */
   var d=null;
   var aiEls=chatEl.querySelectorAll('.msg.ai');
@@ -975,6 +975,8 @@ function streamAssistant(s){
     var final=fullText||ai.content;
     ai.content=final;
     if(err) ai.error=true; else delete ai.error;
+    /* 模型一个字都没回时，也标成可重试，避免留下删不掉的空气泡 */
+    if(!final) ai.error=true;
     if(!err && final && final.length>1 && !ai.error){ pushMem(s.id,qText,final); }
     persist();setBusy(false);ctrl=null;
     renderMsgs();
