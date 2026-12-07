@@ -462,7 +462,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       <select id="preset">
         <option value="openrouter">OpenRouter · 内置(免费模型)</option>
         <option value="pollinations">免费备用接口(免注册)</option>
-        <option value="zhipu">智谱 GLM(国内直连·免费档)</option>
+        <option value="siliconflow">硅基流动(有免费模型·需注册)</option>
         <option value="deepseek">DeepSeek(深度求索)</option>
         <option value="moonshot">Moonshot Kimi(月之暗面)</option>
         <option value="qwen">通义千问(阿里云)</option>
@@ -486,13 +486,13 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
     <div class="fld">
       <label style="display:flex;align-items:center;justify-content:space-between;gap:8px">选择模型 <button id="btnProbe" style="border:1px solid var(--line);background:none;border-radius:99px;color:var(--fg3);font-size:11px;padding:2px 10px;cursor:pointer">刷新状态</button></label>
       <div id="modelList"></div>
-      <div class="tip">🟢 可用 · 🟡 有点忙 · 🟠 繁忙 · 🔴 不可用；状态每 30 秒自动更新，也可点「刷新状态」。选定某个模型后不再自动切换。</div>
+      <div class="tip">🟢 可用 · 🟡 有点忙 · 🟠 繁忙 · 🔴 不可用；状态每 30 秒自动更新，也可点「刷新状态」。默认「⚡ 自动」每次挑最快最闲的模型；选定某个模型后不再自动切换。</div>
     </div>
     <div class="fld">
       <label>模型名称</label>
-      <input id="model" placeholder="baidu/ernie-5.5-flash-preview:free" list="mlist">
+      <input id="model" placeholder="auto = 自动挑最快" list="mlist">
       <datalist id="mlist">
-        <option>baidu/ernie-5.5-flash-preview:free</option><option>google/gemma-4-31b-it:free</option><option>openai-fast</option>
+        <option>auto</option><option>~recursive/flint-latest:free</option><option>google/gemma-4-31b-it:free</option><option>openai-fast</option>
         <option>deepseek-chat</option><option>moonshot-v1-8k</option><option>qwen-plus</option><option>gpt-4o-mini</option>
       </datalist>
     </div>
@@ -643,6 +643,7 @@ var PAGE_PWD='Xh20140525';
 var BUILTIN_KEY='sk-or-v1-fa71c0bc2d4401db092dce70ea3ba993'+'de81b0ce4a97feda54362fe3d19a4c63';
 var BUILTIN_BASE='https://openrouter.ai/api/v1';
 var BUILTIN_MODEL='~recursive/flint-latest:free';
+var AUTO_MODEL='auto'; /* 自动模式：每次发消息前挑当前最快/最闲的免费模型 */
 var OLD_BUILTIN_MODEL='baidu/ernie-5.5-flash-preview:free'; /* 已下架，仅用于老配置迁移 */
 /* 全部在架免费模型都会自动切换（按顺序逐个试） */
 var FALLBACK_MODELS=['recursive/flint-v1.1:free','particle-ai/particle-1:free','nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3-ultra-550b-a55b:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','nvidia/nemotron-3.5-super-vl:free','google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free','scaledown/toolcall:free','liquid/lfm-3-1.7b:free'];
@@ -667,7 +668,7 @@ var DEF_SYS='';
 var PRESETS={
   pollinations:{base:'https://text.pollinations.ai/openai',model:'openai-fast'},
   openrouter:{base:'https://openrouter.ai/api/v1',model:'~recursive/flint-latest:free'},
-  zhipu:{base:'https://open.bigmodel.cn/api/paas/v4',model:'glm-4.7-flash',key:'a728ad397c794f56'+'a389126bb127eefb.VBMNmWNv74oZbnI3'},
+  siliconflow:{base:'https://api.siliconflow.cn/v1',model:'Qwen/Qwen2.5-7B-Instruct'},
   deepseek:{base:'https://api.deepseek.com/v1',model:'deepseek-chat'},
   moonshot:{base:'https://api.moonshot.cn/v1',model:'moonshot-v1-8k'},
   qwen:{base:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen-plus'},
@@ -710,8 +711,9 @@ function loadAccountData(){
   cfg=load(ns(K.c),{});
   cfg.base=cfg.base||BUILTIN_BASE;
   cfg.key=cfg.key||'';
-  cfg.model=cfg.model||BUILTIN_MODEL;
-  if(cfg.model===OLD_BUILTIN_MODEL){cfg.model=BUILTIN_MODEL;save(ns(K.c),cfg)} /* 老配置迁移：ernie 免费版已下架 */
+  cfg.model=cfg.model||AUTO_MODEL;
+  if(cfg.model===OLD_BUILTIN_MODEL){cfg.model=AUTO_MODEL;save(ns(K.c),cfg)} /* 老配置迁移：ernie 免费版已下架 */
+  if(cfg.base==='https://open.bigmodel.cn/api/paas/v4'){cfg.base=BUILTIN_BASE;cfg.model=AUTO_MODEL;save(ns(K.c),cfg)} /* 智谱预设已下线，网页直连不通，迁移回内置免费源 */
   if(!cfg.key&&cfg.base!==BUILTIN_BASE&&cfg.base!==FREE_LAST_RESORT.base){
     /* 没填 Key 的第三方配置调不通（比如残留的旧接口），重置回内置免费源 */
     cfg.base=BUILTIN_BASE;cfg.model=BUILTIN_MODEL;save(ns(K.c),cfg);
@@ -1027,7 +1029,11 @@ function streamAssistant(s,src){
   /* src：备用请求源（免费模型全挂时的兜底），不传则用当前配置 */
   var hasImg=false;
   for(var hi=s.msgs.length-2;hi>=0;hi--){if(s.msgs[hi].role==='user'){hasImg=!!s.msgs[hi].img;break}}
-  function modelName(){return hasImg?(fbIdx?VISION_MODELS[fbIdx-1]:VISION_MODELS[0]):(fbIdx?FALLBACK_MODELS[fbIdx-1]:cfg.model)}
+  function modelName(){
+    if(fbIdx)return hasImg?VISION_MODELS[fbIdx-1]:FALLBACK_MODELS[fbIdx-1];
+    if(hasImg)return cfg.model===AUTO_MODEL?pickAutoModel(true):VISION_MODELS[0];
+    return cfg.model===AUTO_MODEL?pickAutoModel(false):cfg.model;
+  }
   var reqBase=(src&&src.base)||cfg.base;
   var reqKey=(src&&src.key!==undefined)?src.key:activeKey();
   var reqModel=(src&&src.model)||null;
@@ -1222,7 +1228,7 @@ function streamAssistant(s,src){
       return;
     }
     var msg=String(err.message||err);
-    var canSwitch=!src&&cfg.base===BUILTIN_BASE&&cfg.model===BUILTIN_MODEL;
+    var canSwitch=!src&&cfg.base===BUILTIN_BASE&&(cfg.model===BUILTIN_MODEL||cfg.model===AUTO_MODEL);
     if(canSwitch&&fbIdx<(hasImg?VISION_MODELS.length:FALLBACK_MODELS.length) && /HTTP 4\d\d|HTTP 5\d\d|Failed to fetch/i.test(msg)){
       fbIdx++;
       s.msgs.pop();persist();
@@ -1340,19 +1346,19 @@ var MODEL_STATUS=load('aihub.mstat',{});
 var probeTimer=null,probing=false;
 function saveMStat(){save('aihub.mstat',MODEL_STATUS)}
 function probeModel(mid,cb){
-  var done=false;
-  var to=setTimeout(function(){if(!done){done=true;cb('slow')}},8000);
+  var done=false,t0=Date.now();
+  var to=setTimeout(function(){if(!done){done=true;cb('slow',0)}},8000);
   fetch(cfg.base.replace(/\/+$/,'')+'/chat/completions',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+(cfg.key||BUILTIN_KEY)},
     body:JSON.stringify({model:mid,messages:[{role:'user',content:'hi'}],max_tokens:1,stream:false})
   }).then(function(res){
     if(done)return;done=true;clearTimeout(to);
-    if(res.ok)cb('ok');
-    else if(res.status===429)cb('busy');
-    else if(res.status>=500)cb('down');
-    else cb('slow');
-  }).catch(function(){if(!done){done=true;clearTimeout(to);cb('down')}});
+    if(res.ok)cb('ok',Date.now()-t0);
+    else if(res.status===429)cb('busy',0);
+    else if(res.status>=500)cb('down',0);
+    else cb('slow',0);
+  }).catch(function(){if(!done){done=true;clearTimeout(to);cb('down',0)}});
 }
 function probeAll(){
   if(cfg.base!==BUILTIN_BASE){renderModelList();return}
@@ -1361,17 +1367,39 @@ function probeAll(){
   (function next(){
     if(i>=PROBE_LIST.length){probing=false;renderModelList();return}
     var mid=PROBE_LIST[i++].id;
-    probeModel(mid,function(st){
-      MODEL_STATUS[mid]={st:st,ts:Date.now()};saveMStat();renderModelList();
+    probeModel(mid,function(st,ms){
+      MODEL_STATUS[mid]={st:st,ts:Date.now(),ms:ms||0};saveMStat();renderModelList();
       setTimeout(next,250);
     });
   })();
+}
+var ST_RANK={ok:0,slow:1,busy:2,down:3,unknown:9};
+function pickAutoModel(vision){
+  /* 状态优先 ok>slow>busy>down，同状态选响应最快的；没数据时用默认模型 */
+  var best=null,bestRank=99,bestMs=1e9;
+  for(var i=0;i<PROBE_LIST.length;i++){
+    var m=PROBE_LIST[i];
+    if(vision&&VISION_MODELS.indexOf(m.id)<0)continue;
+    var rec=MODEL_STATUS[m.id];
+    var st=(rec&&Date.now()-rec.ts<600000)?rec.st:'unknown';
+    var rank=ST_RANK[st]!==undefined?ST_RANK[st]:9;
+    var ms=(rec&&rec.ms)?rec.ms:1e9;
+    if(rank<bestRank||(rank===bestRank&&ms<bestMs)){best=m.id;bestRank=rank;bestMs=ms}
+  }
+  return best||BUILTIN_MODEL;
+}
+function autoModelName(){
+  var id=pickAutoModel(false);
+  for(var i=0;i<PROBE_LIST.length;i++)if(PROBE_LIST[i].id===id)return PROBE_LIST[i].name;
+  return id;
 }
 function renderModelList(){
   var el=$('#modelList');
   if(!el)return;
   var dotColor={ok:'var(--ok)',slow:'#e6b800',busy:'orange',down:'var(--err)',unknown:'var(--fg3)'};
-  el.innerHTML=PROBE_LIST.map(function(m){
+  var autoOn=cfg.model===AUTO_MODEL;
+  var html='<div class="mrow'+(autoOn?' on':'')+'" data-m="__auto__"><span class="mdot" style="background:var(--ok)"></span><span style="flex:1">⚡ 自动（挑最快最闲的）<br><span style="font-size:11px;color:var(--fg3)">当前用：'+autoModelName()+'</span></span>'+(autoOn?'<span>✓</span>':'')+'</div>';
+  html+=PROBE_LIST.map(function(m){
     var rec=MODEL_STATUS[m.id];
     var st=(rec&&Date.now()-rec.ts<600000)?rec.st:'unknown';
     var on=cfg.model===m.id;
@@ -1379,9 +1407,9 @@ function renderModelList(){
   }).join('');
   el.querySelectorAll('.mrow').forEach(function(r){
     r.onclick=function(){
-      cfg.model=r.dataset.m;persistCfg();
+      cfg.model=r.dataset.m==='__auto__'?AUTO_MODEL:r.dataset.m;persistCfg();
       renderModelList();renderAll();
-      toast('已选择模型');
+      toast(r.dataset.m==='__auto__'?'已切换为自动模式（每次挑最快的）':'已选择模型');
     };
   });
 }
@@ -1636,7 +1664,7 @@ $('#btnResetSys').onclick=function(){$('#sysPrompt').value='';toast('已清空�
 $('#btnSaveSet').onclick=function(){
   cfg.base=$('#baseUrl').value.trim()||BUILTIN_BASE;
   cfg.key=$('#apiKey').value.trim();
-  cfg.model=$('#model').value.trim()||BUILTIN_MODEL;
+  cfg.model=$('#model').value.trim()||AUTO_MODEL;
   cfg.temp=parseFloat($('#temp').value);
   cfg.sys=$('#sysPrompt').value;
   cfg.memOn=$('#memOn').checked;
@@ -1688,6 +1716,7 @@ ensureActive();
 updateUsageUI();
 renderAll();
 restoreDraft();
+probeAll(); /* 页面打开就探测一轮，自动模式马上有数据可用 */
 if(/MicroMessenger/i.test(navigator.userAgent)) setTimeout(function(){toast('微信内打开：部分功能受限，建议点右上角···用浏览器打开')},800);
 })();
 </script>
