@@ -643,7 +643,10 @@ var BUILTIN_KEY='sk-or-v1-fa71c0bc2d4401db092dce70ea3ba993'+'de81b0ce4a97feda543
 var BUILTIN_BASE='https://openrouter.ai/api/v1';
 var BUILTIN_MODEL='~recursive/flint-latest:free';
 var OLD_BUILTIN_MODEL='baidu/ernie-5.5-flash-preview:free'; /* 已下架，仅用于老配置迁移 */
-var FALLBACK_MODELS=['particle-ai/particle-1:free','nvidia/nemotron-3.5-lightning:free','google/gemma-4-31b-it:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'];
+/* 全部在架免费模型都会自动切换（按顺序逐个试） */
+var FALLBACK_MODELS=['recursive/flint-v1.1:free','particle-ai/particle-1:free','nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3-ultra-550b-a55b:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','nvidia/nemotron-3.5-super-vl:free','google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free','scaledown/toolcall:free','liquid/lfm-3-1.7b:free'];
+/* 免费模型全挂时的兜底：Pollinations 免费源，不需要 Key */
+var FREE_LAST_RESORT={base:'https://text.pollinations.ai/openai',model:'openai-fast',key:''};
 /* 支持看图的免费模型（带图提问时自动使用并逐个切换） */
 var VISION_MODELS=['google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free','nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','particle-ai/particle-1:free'];
 var fbIdx=0;
@@ -1014,11 +1017,15 @@ function buildHistory(s){
   return history.concat(arr);
 }
 
-function streamAssistant(s){
+function streamAssistant(s,src){
+  /* src：备用请求源（免费模型全挂时的兜底），不传则用当前配置 */
   var hasImg=false;
   for(var hi=s.msgs.length-2;hi>=0;hi--){if(s.msgs[hi].role==='user'){hasImg=!!s.msgs[hi].img;break}}
   function modelName(){return hasImg?(fbIdx?VISION_MODELS[fbIdx-1]:VISION_MODELS[0]):(fbIdx?FALLBACK_MODELS[fbIdx-1]:cfg.model)}
-  var ai={role:'assistant',content:'',ts:Date.now(),model:modelName()};
+  var reqBase=(src&&src.base)||cfg.base;
+  var reqKey=(src&&src.key!==undefined)?src.key:activeKey();
+  var reqModel=(src&&src.model)||null;
+  var ai={role:'assistant',content:'',ts:Date.now(),model:reqModel||modelName()};
   s.msgs.push(ai);persist();renderMsgs();
 
   /* 复用 renderMsgs 已渲染的最后一条 AI 消息，避免出现两个 AI 头像 */
@@ -1034,7 +1041,7 @@ function streamAssistant(s){
   mdEl.innerHTML='<div class="thinking"><i></i><i></i><i></i></div>';
   scrollBottom();
 
-  var key=activeKey();
+  var key=reqKey;
   var history=buildHistory(s);
   var qText='';
   for(var qi=s.msgs.length-2;qi>=0;qi--){if(s.msgs[qi].role==='user'){qText=s.msgs[qi].content;break}}
@@ -1069,13 +1076,19 @@ function streamAssistant(s){
     renderMsgs();
   }
 
+  /* 打字机：像真人一样——偶尔停顿思考，偶尔手滑打错字再删掉重打，但不会删打对的字 */
+  var typoShown=0; /* 当前显示中的错别字个数 */
   function startTypewriter(){
     if(typeActive) return;
     typeActive=true;
     var timer=null;
-    var bsLeft=0;
     var paintQueued=false;
     var tickCount=0;
+    var phase='type';    /* type=正常打字 typoType=打错字 typoPause=像发现了 typoDel=删掉 */
+    var typoPlan=0;      /* 这次要打几个错字 */
+    var typoTyped=0;     /* 已打出的错字数 */
+    var typoCount=0;     /* 整条回复最多装几次错 */
+    var TYPO_CHARS='的一是了我不在有他这中大来上国个和也到说要去';
     /* 每帧最多重排一次；超长回复降频，减少内存与 CPU 占用 */
     function paint(){
       paintQueued=false;
@@ -1085,27 +1098,40 @@ function streamAssistant(s){
     }
     function tick(){
       if(done) return;
-      if(typedText.length>=typeTarget.length){
-        timer=setTimeout(tick,30);
-        return;
-      }
-      var delay=18;
-      var changed=false;
-      if(bsLeft>0){
-        /* 像人一样删掉刚打的几个字再重打 */
-        typedText=typedText.slice(0,-1);bsLeft--;
-        delay=30;changed=true;
-      }else if(typedText.length>14&&Math.random()<0.022){
-        bsLeft=1+Math.floor(Math.random()*3);
-        delay=140;
-      }else if(Math.random()<0.02){
-        /* 偶尔停顿一下，像在思考 */
-        delay=1000+Math.random()*2000;
+      var delay=18, changed=false;
+      if(phase==='typoType'){
+        /* 手滑打出一个错字 */
+        typedText+=TYPO_CHARS.charAt(Math.floor(Math.random()*TYPO_CHARS.length));
+        typoTyped++;typoShown++;changed=true;
+        if(typoTyped>=typoPlan){ phase='typoPause'; delay=320+Math.random()*480; }
+        else delay=90+Math.random()*120;
+      }else if(phase==='typoPause'){
+        /* 停一下，像刚发现打错了 */
+        phase='typoDel'; delay=60;
+      }else if(phase==='typoDel'){
+        /* 把错字删掉，再接着打对的 */
+        typedText=typedText.slice(0,-1);typoShown--;typoTyped--;changed=true;delay=45;
+        if(typoTyped<=0){ phase='type'; typoCount++; delay=180; }
       }else{
-        var remain=typeTarget.length-typedText.length;
-        var n=remain>300?3:remain>80?2:1;
-        typedText=typeTarget.slice(0,typedText.length+n);
-        changed=true;
+        if(typedText.length>=typeTarget.length){
+          timer=setTimeout(tick,30);
+          return;
+        }
+        if(Math.random()<0.025){
+          /* 偶尔停顿一下，像在思考 */
+          delay=900+Math.random()*2100;
+        }else if(typoCount<3&&typedText.length>10&&Math.random()<0.012){
+          /* 偶尔打错一两个字，待会儿删掉重打 */
+          phase='typoType';
+          typoPlan=Math.random()<0.3?2:1;
+          typoTyped=0;
+          delay=70;
+        }else{
+          var remain=typeTarget.length-typedText.length;
+          var n=remain>300?3:remain>80?2:1;
+          typedText=typeTarget.slice(0,typedText.length+n);
+          changed=true;
+        }
       }
       tickCount++;
       if(changed&&!paintQueued){
@@ -1118,9 +1144,9 @@ function streamAssistant(s){
     tick();
   }
 
-  var payload={model:modelName(),messages:history,temperature:cfg.temp,stream:true};
+  var payload={model:reqModel||modelName(),messages:history,temperature:cfg.temp,stream:true};
 
-  fetch(cfg.base.replace(/\/+$/,'')+'/chat/completions',{
+  fetch(reqBase.replace(/\/+$/,'')+'/chat/completions',{
     method:'POST',
     headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
     body:JSON.stringify(payload),
@@ -1174,28 +1200,35 @@ function streamAssistant(s){
     if(!typeActive && fullText){ startTypewriter(); }
     var wait=setInterval(function(){
       if(done){clearInterval(wait);return}
-      if(typedText.length>=fullText.length){
+      if(typedText.length-typoShown>=fullText.length){
         clearInterval(wait);
         finalize(false);
       }
     },60);
-    setTimeout(function(){ if(!done){clearInterval(wait); typedText=fullText; finalize(false);} },8000);
+    setTimeout(function(){ if(!done){clearInterval(wait); typedText=fullText; typoShown=0; finalize(false);} },8000);
   }).catch(function(err){
     clearTimeout(timeout);
     if(err.name==='AbortError'){
       if(String(err.message)==='timeout'){toast('生成超时(60s)，已中断')}
       else{toast('已停止生成')}
-      if(typeActive){ fullText=typedText; }
+      if(typeActive){ fullText=typedText.slice(0,typedText.length-typoShown); typoShown=0; }
       finalize(true);
       return;
     }
     var msg=String(err.message||err);
-    var canSwitch=cfg.base===BUILTIN_BASE&&cfg.model===BUILTIN_MODEL;
+    var canSwitch=!src&&cfg.base===BUILTIN_BASE&&cfg.model===BUILTIN_MODEL;
     if(canSwitch&&fbIdx<(hasImg?VISION_MODELS.length:FALLBACK_MODELS.length) && /HTTP 4\d\d|HTTP 5\d\d|Failed to fetch/i.test(msg)){
       fbIdx++;
       s.msgs.pop();persist();
       d.remove();
             streamAssistant(s);
+      return;
+    }
+    /* 免费模型全试遍了还没成：最后试一次 Pollinations 免费源（不需要 Key） */
+    if(canSwitch&&!hasImg){
+      s.msgs.pop();persist();
+      d.remove();
+      streamAssistant(s,FREE_LAST_RESORT);
       return;
     }
     var friendly='';
@@ -1291,9 +1324,11 @@ var PROBE_LIST=[
   {id:'nvidia/nemotron-3.5-lightning:free',name:'Nemotron 3.5 Lightning（快）'},
   {id:'nvidia/nemotron-3-ultra-550b-a55b:free',name:'Nemotron 3 Ultra（大杯）'},
   {id:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',name:'Nemotron Nano（会推理）'},
+  {id:'nvidia/nemotron-3.5-super-vl:free',name:'Nemotron 3.5 VL（能看图）'},
   {id:'google/gemma-4-31b-it:free',name:'Gemma 4 31B（能看图）'},
   {id:'google/gemma-4-26b-a4b-it:free',name:'Gemma 4 26B（能看图）'},
-  {id:'nvidia/nemotron-3.5-super-vl:free',name:'Nemotron 3.5 VL（能看图）'}
+  {id:'scaledown/toolcall:free',name:'Scaledown（工具调用）'},
+  {id:'liquid/lfm-3-1.7b:free',name:'Liquid 1.7B（轻量）'}
 ];
 var MODEL_STATUS=load('aihub.mstat',{});
 var probeTimer=null,probing=false;
