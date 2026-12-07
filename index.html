@@ -369,6 +369,11 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
 #imgPrev img{width:52px;height:52px;object-fit:cover;border-radius:9px;display:block}
 #imgPrevX{border:none;background:var(--bg3);color:var(--fg2);width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:12px;flex:0 0 24px}
 .bimg{max-width:min(260px,72%);border-radius:10px;display:block;margin:2px 0 6px}
+/* 撤回动画 */
+.msg.recalling{position:relative;animation:recallOut .5s ease forwards;pointer-events:none}
+@keyframes recallOut{to{opacity:0;transform:translateY(-10px) scale(.97);filter:blur(3px)}}
+.recall-tag{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:12px;color:var(--fg3);background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:3px 12px;z-index:2;animation:recallIn .3s ease}
+@keyframes recallIn{from{opacity:0;transform:translate(-50%,-30%)}}
 </style>
 </head>
 <body>
@@ -832,10 +837,11 @@ function renderMsg(m,idx){
   d.querySelectorAll('.acts button').forEach(function(b){
     b.onclick=function(){
       var a=b.dataset.a,s=getActive();
+      var el=b.closest('.msg');
       if(a==='copy'){cp(m.content);toast('已复制')}
-      else if(a==='del'){s.msgs.splice(idx,1);persist();renderMsgs()}
-      else if(a==='edit'){$('#ta').value=m.content;autoSize();saveDraft();s.msgs.splice(idx,1);persist();renderMsgs();$('#ta').focus()}
-      else if(a==='regen'||a==='retry'){regen(idx)}
+      else if(a==='del'){recallMsg(el,function(){s.msgs.splice(idx,1);persist();renderMsgs()})}
+      else if(a==='edit'){recallMsg(el,function(){$('#ta').value=m.content;autoSize();saveDraft();s.msgs.splice(idx,1);persist();renderMsgs();$('#ta').focus()})}
+      else if(a==='regen'||a==='retry'){recallMsg(el,function(){regen(idx)})}
     };
   });
   d.querySelectorAll('.cb .hd button').forEach(function(b){
@@ -847,6 +853,14 @@ function renderMsg(m,idx){
     };
   });
   return d;
+}
+/* 撤回动画：淡出并盖上「已撤回」小标签，再执行后续操作 */
+function recallMsg(el,cb){
+  if(!el||!el.parentNode){cb();return}
+  el.classList.add('recalling');
+  var tag=document.createElement('div');tag.className='recall-tag';tag.textContent='已撤回';
+  el.appendChild(tag);
+  setTimeout(cb,520);
 }
 function renderMsgs(){
   var s=getActive();
@@ -928,11 +942,18 @@ function streamAssistant(s){
   var hasImg=false;
   for(var hi=s.msgs.length-2;hi>=0;hi--){if(s.msgs[hi].role==='user'){hasImg=!!s.msgs[hi].img;break}}
   function modelName(){return hasImg?(fbIdx?VISION_MODELS[fbIdx-1]:VISION_MODELS[0]):(fbIdx?FALLBACK_MODELS[fbIdx-1]:cfg.model)}
-  var d=document.createElement('div');d.className='msg ai';
-  d.innerHTML='<div class="av">AI</div><div class="body"><div class="who">AI · '+esc(modelName())+'</div>'
-    +'<div class="md"><div class="thinking"><i></i><i></i><i></i></div></div></div>';
-  chatEl.appendChild(d);scrollBottom();
+  /* 复用 renderMsgs 已渲染的最后一条 AI 消息，避免出现两个 AI 头像 */
+  var d=null;
+  var aiEls=chatEl.querySelectorAll('.msg.ai');
+  if(aiEls.length) d=aiEls[aiEls.length-1];
+  if(!d){
+    d=document.createElement('div');d.className='msg ai';
+    d.innerHTML='<div class="av">AI</div><div class="body"><div class="who">AI</div><div class="md"></div></div>';
+    chatEl.appendChild(d);
+  }
   var mdEl=d.querySelector('.md');
+  mdEl.innerHTML='<div class="thinking"><i></i><i></i><i></i></div>';
+  scrollBottom();
 
   var key=activeKey();
   var history=buildHistory(s);
@@ -963,19 +984,33 @@ function streamAssistant(s){
     if(typeActive) return;
     typeActive=true;
     var timer=null;
+    var bsLeft=0;
     function tick(){
       if(done) return;
       if(typedText.length>=typeTarget.length){
         timer=setTimeout(tick,30);
         return;
       }
-      var remain=typeTarget.length-typedText.length;
-      var n=remain>300?3:remain>80?2:1;
-      typedText=typeTarget.slice(0,typedText.length+n);
+      var delay=18;
+      if(bsLeft>0){
+        /* 像人一样删掉刚打的几个字再重打 */
+        typedText=typedText.slice(0,-1);bsLeft--;
+        delay=30;
+      }else if(typedText.length>14&&Math.random()<0.022){
+        bsLeft=1+Math.floor(Math.random()*3);
+        delay=140;
+      }else if(Math.random()<0.02){
+        /* 偶尔停顿一下，像在思考 */
+        delay=90+Math.random()*180;
+      }else{
+        var remain=typeTarget.length-typedText.length;
+        var n=remain>300?3:remain>80?2:1;
+        typedText=typeTarget.slice(0,typedText.length+n);
+      }
       mdEl.innerHTML=mdToHtml(typedText,true);
       var cur=document.createElement('span');cur.className='type-cursor';mdEl.appendChild(cur);
       scrollBottom();
-      timer=setTimeout(tick,18);
+      timer=setTimeout(tick,delay);
     }
     tick();
   }
