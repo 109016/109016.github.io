@@ -710,6 +710,10 @@ function loadAccountData(){
   cfg.key=cfg.key||'';
   cfg.model=cfg.model||BUILTIN_MODEL;
   if(cfg.model===OLD_BUILTIN_MODEL){cfg.model=BUILTIN_MODEL;save(ns(K.c),cfg)} /* 老配置迁移：ernie 免费版已下架 */
+  if(!cfg.key&&cfg.base!==BUILTIN_BASE&&cfg.base!==FREE_LAST_RESORT.base){
+    /* 没填 Key 的第三方配置调不通（比如残留的旧接口），重置回内置免费源 */
+    cfg.base=BUILTIN_BASE;cfg.model=BUILTIN_MODEL;save(ns(K.c),cfg);
+  }
   cfg.temp=typeof cfg.temp==='number'?cfg.temp:0.8;
   if(cfg.sysVer!==PERSONA_VER){cfg.sys='';cfg.sysVer=PERSONA_VER;save(ns(K.c),cfg)}
   cfg.sys=typeof cfg.sys==='string'?cfg.sys:'';
