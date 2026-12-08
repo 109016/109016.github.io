@@ -903,6 +903,31 @@ function cp(text){
 }
 function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('on')},1900)}
 
+/* ===== 语音朗读（浏览器自带 TTS，免费） ===== */
+var ttsBtn=null;
+function ttsPlain(md){
+  return md.replace(/```[\s\S]*?```/g,' 代码略。 ')
+           .replace(/`([^`]*)`/g,'$1')
+           .replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1')
+           .replace(/[#*_>~|-]{1,3}/g,' ')
+           .replace(/\s+/g,' ').trim();
+}
+function ttsStop(){
+  if(window.speechSynthesis){speechSynthesis.cancel()}
+  if(ttsBtn){ttsBtn.textContent='🔊 朗读';ttsBtn=null}
+}
+function toggleTts(md,btn){
+  if(!window.speechSynthesis){toast('这个浏览器不支持朗读');return}
+  if(ttsBtn===btn){ttsStop();return}
+  ttsStop();
+  var u=new SpeechSynthesisUtterance(ttsPlain(md).slice(0,3000));
+  u.lang='zh-CN';u.rate=1;
+  u.onend=function(){if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}};
+  u.onerror=function(){if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null;toast('当前设备没有可用的语音，换个浏览器试试')}};
+  ttsBtn=btn;btn.textContent='⏹ 停止';
+  speechSynthesis.speak(u);
+}
+
 var chatEl=$('#chat');
 
 function renderEmpty(){
@@ -962,6 +987,7 @@ function renderMsg(m,idx){
     +'<div class="who">'+(me?'你':'AI')+(me?'':(cfg.showModel&&m.model?' · '+esc(m.model||''):''))+'</div>'+body
     +'<div class="acts">'
     +'<button data-a="copy">⧉ 复制</button>'
+    +(me?'':'<button data-a="tts">🔊 朗读</button>')
     +(me?'<button data-a="edit">✎ 改写重发</button>':'<button data-a="regen">↻ 重新生成</button>')
     +retry
     +'<button data-a="del">🗑 删除</button>'
@@ -972,6 +998,7 @@ function renderMsg(m,idx){
       var a=b.dataset.a,s=getActive();
       var el=b.closest('.msg');
       if(a==='copy'){cp(m.content);toast('已复制')}
+      else if(a==='tts'){toggleTts(m.content,b)}
       else if(a==='del'){recallMsg(el,function(){s.msgs.splice(idx,1);persist();renderMsgs()})}
       else if(a==='edit'){recallMsg(el,function(){$('#ta').value=m.content;autoSize();saveDraft();s.msgs.splice(idx,1);persist();renderMsgs();$('#ta').focus()})}
       else if(a==='regen'||a==='retry'){recallMsg(el,function(){regen(idx)})}
@@ -1359,6 +1386,7 @@ $('#ta').addEventListener('paste',function(e){
 function send(){
   var t=$('#ta').value.trim();
   if((!t&&!pendingImg)||streaming)return;
+  ttsStop();
   var img=pendingImg;setPendingImg(null);
   if(!t)t='请帮我看看这张图片';
   $('#ta').value='';autoSize();saveDraft();
