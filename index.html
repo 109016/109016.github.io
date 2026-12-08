@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b1020">
 <meta name="color-scheme" content="dark light">
+<meta name="description" content="免费智能AI助手：内置自然语音朗读、多模型自动切换、本地运行，手机电脑都能用。">
 <!-- v37 性能：提前与模型接口建立连接，首条消息更快发出 -->
 <link rel="preconnect" href="https://openrouter.ai" crossorigin>
 <link rel="dns-prefetch" href="https://openrouter.ai">
@@ -70,6 +71,9 @@ html[data-theme="dark"]{
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
+/* v47 微信适配：防止微信字体缩放打乱布局；减少下拉刷新/橡皮筋干扰 */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overscroll-behavior-y:contain}
 body{
   background:var(--bg);color:var(--fg);
   font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
@@ -1045,6 +1049,7 @@ function download(b){
   var blob=new Blob([b.code],{type:'text/plain;charset=utf-8'});
   var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
   document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},1500);
+  dlHint(); /* v47 微信内下载可能受限 */
   toast('已下载 '+name);
 }
 function cp(text){
@@ -1054,6 +1059,9 @@ function cp(text){
     document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}a.remove()}
 }
 function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(function(){t.classList.remove('on')},1900)}
+/* v47 微信内置浏览器适配 */
+function isWx(){return /MicroMessenger/i.test(navigator.userAgent)}
+function dlHint(){if(isWx())setTimeout(function(){toast('微信内可能无法直接下载，若没反应请点右上角···用浏览器打开')},2000)}
 
 /* ===== 语音朗读（浏览器自带 TTS，免费） ===== */
 var ttsBtn=null;
@@ -1227,7 +1235,7 @@ function loadKokoro(cb){
       if(dev==='webgpu')build('wasm').then(ok).catch(fail);
       else fail(new Error('load failed'));
     });
-    function fail(e){kokoroLoading=false;hideProg();if(tip)tip.textContent='';toast('内置语音加载失败：'+String(e&&e.message||e).slice(0,60));cb(false)}
+    function fail(e){kokoroLoading=false;hideProg();if(tip)tip.textContent='';toast(isWx()?'当前微信内核较旧，语音加载失败，建议用系统浏览器打开':'内置语音加载失败：'+String(e&&e.message||e).slice(0,60));cb(false)}
   });
   window.addEventListener('kk-err',function once(){
     window.removeEventListener('kk-err',once);
@@ -1462,7 +1470,7 @@ function renderMsg(m,idx){
       var a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\n')],{type:'text/csv;charset=utf-8'}));
       a.download='表格.csv';
-      document.body.appendChild(a);a.click();a.remove();toast('已导出 CSV');
+      document.body.appendChild(a);a.click();a.remove();dlHint();toast('已导出 CSV');
     };
   });
   /* 双击气泡快速复制全文 */
@@ -2248,7 +2256,7 @@ $('#btnExport').onclick=function(){
   var a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown;charset=utf-8'}));
   a.download=(s.title||'对话').replace(/[\\/:*?"<>|]/g,'_')+'.md';
-  document.body.appendChild(a);a.click();a.remove();toast('已导出 Markdown');closeSide();
+  document.body.appendChild(a);a.click();a.remove();dlHint();toast('已导出 Markdown');closeSide();
 };
 $('#btnClear').onclick=function(){
   var v=prompt('危险操作：将删除当前账号「'+currentUser+'」的全部对话与设置。\n请输入 DELETE 确认：');
@@ -2268,6 +2276,7 @@ $('#btnBackup').onclick=function(){
   a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
   a.download='智能AI助手备份-'+currentUser+'-'+new Date().toISOString().slice(0,10)+'.json';
   document.body.appendChild(a);a.click();a.remove();
+  dlHint(); /* v47 微信内下载可能受限 */
   toast('备份已下载（'+sessions.length+' 条对话）');closeSide();
 };
 $('#btnRestore').onclick=function(){$('#restoreInput').click()};
@@ -2374,7 +2383,7 @@ $('#btnExportFavs').onclick=function(){ /* v34 导出收藏为 Markdown */
   var a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown;charset=utf-8'}));
   a.download='我的收藏.md';
-  document.body.appendChild(a);a.click();a.remove();toast('已导出收藏');
+  document.body.appendChild(a);a.click();a.remove();dlHint();toast('已导出收藏');
 };
 
 /* ===== 图片点击放大（v32） ===== */
@@ -2535,7 +2544,7 @@ function initVoice(){
   recog.onend=function(){recActive=false;$('#btnVoice').classList.remove('rec')};
 }
 $('#btnVoice').onclick=function(){
-  if(!recog){toast('当前浏览器不支持语音识别，请用 Chrome/Edge');return}
+  if(!recog){toast(isWx()?'微信内不支持语音输入，试试打字，或用系统浏览器打开':'当前浏览器不支持语音识别，请用 Chrome/Edge');return}
   if(recActive){recog.stop();return}
   try{recog.start();recActive=true;this.classList.add('rec');toast('在听，请讲…')}
   catch(e){toast('启动失败：'+e.message)}
@@ -2564,7 +2573,7 @@ updateUsageUI();
 renderAll();
 restoreDraft();
 probeAll(); /* 页面打开就探测一轮，自动模式马上有数据可用 */
-if(/MicroMessenger/i.test(navigator.userAgent)) setTimeout(function(){toast('微信内打开：部分功能受限，建议点右上角···用浏览器打开')},800);
+/* v47 微信适配：不再打开就劝退，改为各功能按需提示（语音输入、下载、旧内核语音） */
 })();
 </script>
 </body>
