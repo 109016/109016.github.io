@@ -432,6 +432,8 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       </div>
       <button class="sf-btn" id="btnSet">⚙️ 设置</button>
       <button class="sf-btn" id="btnExport">📤 导出当前对话</button>
+      <button class="sf-btn" id="btnBackup">💾 备份全部对话</button>
+      <button class="sf-btn" id="btnRestore">📥 恢复备份</button>
       <button class="sf-btn" id="btnMem">🧠 跨对话记忆</button>
       <button class="sf-btn" id="btnUsers" style="display:none">👥 账号管理</button>
       <button class="sf-btn" id="btnLab" style="display:none">🧪 测试台</button>
@@ -672,6 +674,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
 </div>
 
 <input type="file" id="imgInput" accept="image/*" style="display:none">
+<input type="file" id="restoreInput" accept="application/json,.json" style="display:none">
 <div id="toast"></div>
 <script>
 (function(){
@@ -1001,7 +1004,13 @@ function renderSessions(){
   var box=$('#sessions');box.innerHTML='';
   var kw=($('#sessSearch')&&$('#sessSearch').value||'').trim().toLowerCase();
   var shown=0;
-  sessions.forEach(function(s){
+  var ordered=sessions.slice().sort(function(a,b){
+    var pa=a.pinned?1:0,pb=b.pinned?1:0;
+    if(pa!==pb)return pb-pa;
+    if(pa&&pb)return (b.pinned||0)-(a.pinned||0);
+    return 0;
+  });
+  ordered.forEach(function(s){
     if(kw&&(s.title||'').toLowerCase().indexOf(kw)<0){
       var hit=(s.msgs||[]).some(function(m){return (m.content||'').toLowerCase().indexOf(kw)>=0});
       if(!hit)return;
@@ -1009,7 +1018,14 @@ function renderSessions(){
     shown++;
     var d=document.createElement('div');
     d.className='sess'+(s.id===activeId?' on':'');
-    d.innerHTML='<span>💬</span><span class="t">'+esc(s.title)+'</span>';
+    d.innerHTML='<span>'+(s.pinned?'📌':'💬')+'</span><span class="t">'+esc(s.title)+'</span>';
+    var pn=document.createElement('button');pn.className='x';pn.textContent=s.pinned?'📌':'📍';pn.title=s.pinned?'取消置顶':'置顶';
+    pn.onclick=function(e){e.stopPropagation();
+      if(s.pinned){delete s.pinned}
+      else{s.pinned=Date.now()}
+      persist();renderSessions();
+    };
+    d.appendChild(pn);
     var rn=document.createElement('button');rn.className='x';rn.textContent='✎';rn.title='重命名';
     rn.onclick=function(e){e.stopPropagation();
       var nv=prompt('给这条对话起个名字：',s.title);
@@ -1679,6 +1695,37 @@ $('#btnClear').onclick=function(){
   localStorage.removeItem(ns(K.m));
   loadAccountData();ensureActive();renderAll();updateUsageUI();
   toast('已清空当前账号数据');closeSide();
+};
+
+/* ===== 备份 / 恢复（当前账号全部对话） ===== */
+$('#btnBackup').onclick=function(){
+  var data={ver:1,app:'aihelper',user:currentUser,exportedAt:new Date().toISOString(),
+    sessions:sessions,activeId:activeId,mem:load(ns(K.m),null)};
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download='智能AI助手备份-'+currentUser+'-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.appendChild(a);a.click();a.remove();
+  toast('备份已下载（'+sessions.length+' 条对话）');closeSide();
+};
+$('#btnRestore').onclick=function(){$('#restoreInput').click()};
+$('#restoreInput').onchange=function(){
+  var f=this.files&&this.files[0];this.value='';
+  if(!f)return;
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var data=JSON.parse(r.result);
+      if(!data||data.app!=='aihelper'||!Array.isArray(data.sessions))throw 0;
+      var v=prompt('将用备份里的 '+data.sessions.length+' 条对话覆盖当前账号的全部对话，无法撤销。\n请输入 RESTORE 确认：');
+      if(v!=='RESTORE'){toast('已取消');return}
+      sessions=data.sessions;activeId=data.activeId||null;
+      save(ns(K.s),sessions);save(ns(K.a),activeId);
+      if(data.mem)save(ns(K.m),data.mem);
+      loadAccountData();ensureActive();renderAll();updateUsageUI();
+      toast('已恢复 '+sessions.length+' 条对话');closeSide();
+    }catch(e){toast('这个文件不是有效的备份')}
+  };
+  r.readAsText(f);
 };
 
 $('#btnSet').onclick=function(){openSet();closeSide()};
