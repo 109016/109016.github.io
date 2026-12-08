@@ -241,6 +241,9 @@ button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit
 .type-dots i:nth-child(2){animation-delay:.2s}.type-dots i:nth-child(3){animation-delay:.4s}
 @keyframes dotGlow{0%,100%{opacity:.2}50%{opacity:1}}
 
+/* v33 性能：超长对话时，屏幕外的消息跳过渲染，滚动更顺滑 */
+#chat.long .msg{content-visibility:auto;contain-intrinsic-size:auto 100px}
+
 /* Markdown */
 .md{font-size:14.6px;word-break:break-word}
 /* v32 正文字号可调（设置里滑块控制 --msgfs） */
@@ -884,7 +887,10 @@ function highlight(code,lang){
   }
   return out;
 }
+var _mdCache={},_mdCacheN=0; /* v33 性能：Markdown 渲染结果缓存，长对话重绘不再重复解析 */
 function mdToHtml(src,hl){
+  var ck=(hl?1:0)+'|'+src;
+  if(_mdCache[ck]!==undefined)return _mdCache[ck];
   var blocks=[];
   src=src.replace(/```(\w*)[ \t]*\r?\n?([\s\S]*?)```/g,function(m,lg,code){
     blocks.push({lg:lg||'txt',code:code.replace(/\n$/,'')});
@@ -924,7 +930,10 @@ function mdToHtml(src,hl){
     flush();p.push(inline(L));
   }
   flush();flushList();closeTable();
-  return out.join('\n');
+  var _r=out.join('\n');
+  if(_mdCacheN>300){_mdCache={};_mdCacheN=0}
+  _mdCache[ck]=_r;_mdCacheN++;
+  return _r;
 }
 function extractBlocks(text){
   var r=[],re=/```(\w*)[ \t]*\r?\n?([\s\S]*?)```/g,m;
@@ -1098,7 +1107,7 @@ function renderMsg(m,idx){
     +(me?'<button data-a="edit">✎ 改写重发</button>':'<button data-a="regen">↻ 重新生成</button>')
     +retry
     +'<button data-a="del">🗑 删除</button>'
-    +'<span class="meta">'+new Date(m.ts).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+'</span>'
+    +'<span class="meta">'+new Date(m.ts).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+(m.ms?' · '+m.ms+'s':'')+'</span>'
     +'</div></div>';
   d.querySelectorAll('.acts button').forEach(function(b){
     b.onclick=function(){
@@ -1140,6 +1149,7 @@ function renderMsgs(){
   var pill=$('#modePill');
   pill.textContent='在线';
   if(!s.msgs.length){renderEmpty();updateBottomBtn();return}
+  chatEl.classList.toggle('long',s.msgs.length>30); /* v33 性能：超过 30 条启用懒渲染 */
   chatEl.innerHTML='';
   var frag=document.createDocumentFragment();
   s.msgs.forEach(function(m,idx){frag.appendChild(renderMsg(m,idx))});
@@ -1220,6 +1230,7 @@ function streamAssistant(s,src){
   var reqKey=(src&&src.key!==undefined)?src.key:activeKey();
   var reqModel=(src&&src.model)||null;
   var ai={role:'assistant',content:'',ts:Date.now(),model:reqModel||modelName()};
+  var t0=Date.now(); /* v33 回复用时计时 */
   s.msgs.push(ai);persist();renderMsgs();
 
   /* 复用 renderMsgs 已渲染的最后一条 AI 消息，避免出现两个 AI 头像 */
@@ -1255,6 +1266,7 @@ function streamAssistant(s,src){
     if(done)return;done=true;clearTimeout(timeout);
     var final=fullText||ai.content;
     ai.content=final;
+    if(!err) ai.ms=Math.round((Date.now()-t0)/100)/10; /* v33 记录回复用时(秒) */
     if(err) ai.error=true; else delete ai.error;
     /* 模型一个字都没回时，也标成可重试，避免留下删不掉的空气泡 */
     if(!final) ai.error=true;
@@ -1965,6 +1977,12 @@ $('#btnSaveSet').onclick=function(){
   toast(cfg.key?'已保存(使用自己的 Key)':'已保存(内置 Key)');
 };
 document.addEventListener('keydown',function(e){
+  if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){ /* v33 快捷键：Ctrl/⌘+K 打开搜索对话 */
+    e.preventDefault();
+    $('#sidebar').classList.add('on');$('#maskSide').classList.add('on');
+    var ss=$('#sessSearch');if(ss){ss.focus();ss.select()}
+    return;
+  }
   if(e.key==='Escape'){closeSet();closeSide();closeUser();$('#memMask').classList.remove('on');$('#usersMask').classList.remove('on');$('#lawMask').classList.remove('on');$('#labMask').classList.remove('on');$('#favMask').classList.remove('on');$('#imgView').classList.remove('on')}
 });
 
