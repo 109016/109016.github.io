@@ -435,8 +435,10 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
 /* v37 表格一键复制 */
 .tbl{position:relative;margin:0 0 12px}
 .tbl table{margin:0}
-.tbl-copy{position:absolute;top:-26px;right:0;background:none;border:1px solid var(--line);border-radius:6px;color:var(--fg3);font-size:11px;padding:2px 8px;cursor:pointer;transition:.15s}
+.tbl-copy{position:absolute;top:-26px;right:56px;background:none;border:1px solid var(--line);border-radius:6px;color:var(--fg3);font-size:11px;padding:2px 8px;cursor:pointer;transition:.15s}
 .tbl-copy:hover{color:var(--pri);border-color:var(--pri)}
+.tbl-csv{position:absolute;top:-26px;right:0;background:none;border:1px solid var(--line);border-radius:6px;color:var(--fg3);font-size:11px;padding:2px 8px;cursor:pointer;transition:.15s}
+.tbl-csv:hover{color:var(--pri);border-color:var(--pri)}
 /* v36 超长 AI 回复折叠 */
 .md.collapsed{max-height:420px;overflow:hidden;position:relative}
 .md.collapsed::after{content:"";position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,var(--card));pointer-events:none}
@@ -589,6 +591,10 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
     <div class="fld">
       <label>正文字号：<b id="fontSzV">16</b> px</label>
       <input type="range" id="fontSz" min="14" max="20" step="1" value="16" style="padding:0">
+    </div>
+    <div class="fld">
+      <label>长回复折叠：<b id="collapseV">3000</b> 字（0 = 不折叠）</label>
+      <input type="range" id="collapseAt" min="0" max="10000" step="500" value="3000" style="padding:0">
     </div>
     <div class="fld">
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
@@ -830,6 +836,8 @@ function loadAccountData(){
   cfg.memOn=cfg.memOn!==false;
   cfg.favs=Array.isArray(cfg.favs)?cfg.favs:[]; /* v32 收藏 */
   cfg.fontSize=parseInt(cfg.fontSize)||16; /* v32 正文字号 */
+  var _ca=parseInt(cfg.collapseAt); /* v38 折叠阈值：0=不折叠 */
+  cfg.collapseAt=(_ca===0)?0:(_ca||3000);
   document.documentElement.style.setProperty('--msgfs',cfg.fontSize+'px');
   usage=load(ns(K.u),{tokens:0,calls:0});
   usage.dayTokens=usage.dayTokens||0;usage.day=usage.day||'';
@@ -945,7 +953,7 @@ function mdToHtml(src,hl){
       var cells=L.trim().replace(/^\||\|$/g,'').split('|').map(function(c){return c.trim()});
       if(cells.every(function(c){return /^:?-+:?$/.test(c)})) continue;
       flush();flushList();
-      if(!inTable){out.push('<div class="tbl"><button class="tbl-copy">⧉ 复制表格</button><table>');inTable=true} /* v37 表格可复制 */
+      if(!inTable){out.push('<div class="tbl"><button class="tbl-copy">⧉ 复制表格</button><button class="tbl-csv">📥 CSV</button><table>');inTable=true} /* v37/v38 表格可复制可导出 */
       out.push('<tr>'+cells.map(function(c){return '<td>'+inline(c)+'</td>'}).join('')+'</tr>');
       continue;
     } else { closeTable(); }
@@ -1138,7 +1146,8 @@ function renderMsg(m,idx){
   var d=document.createElement('div');
   d.className='msg '+(m.role==='user'?'user':'ai');
   var me=m.role==='user';
-  var _long=!me&&m.content&&m.content.length>3000; /* v36 超长 AI 回复默认折叠 */
+  var _ca=(cfg.collapseAt===0)?Infinity:(cfg.collapseAt||3000); /* v38 折叠阈值可调，0=不折叠 */
+  var _long=!me&&m.content&&m.content.length>_ca;
   var body=me?'<div class="bubble">'+(m.img?'<a href="'+m.img+'" target="_blank" rel="noopener"><img class="bimg" loading="lazy" decoding="async" src="'+m.img+'" alt="图片"></a>':'')+'<p>'+esc(m.content)+'</p></div>'
               :'<div class="md'+(_long?' collapsed':'')+'">'+mdToHtml(m.content,true)+'</div>'+(_long?'<button class="expand-btn">⤵ 展开全文（'+m.content.length+' 字）</button>':'');
   var retry=(!me&&m.error)?'<button data-a="retry" class="retry">↻ 重试</button>':'';
@@ -1193,6 +1202,24 @@ function renderMsg(m,idx){
         rows.push(cells.join('\t'));
       });
       if(rows.length){cp(rows.join('\n'));toast('表格已复制，可直接粘贴到表格软件')}
+    };
+  });
+  /* v38 表格导出 CSV（带 BOM，Excel 打开不乱码） */
+  d.querySelectorAll('.tbl-csv').forEach(function(b){
+    b.onclick=function(){
+      var tbl=b.parentNode.querySelector('table');
+      if(!tbl)return;
+      var rows=[];
+      tbl.querySelectorAll('tr').forEach(function(tr){
+        var cells=[];
+        tr.querySelectorAll('th,td').forEach(function(c){cells.push('"'+c.textContent.replace(/\s+/g,' ').trim().replace(/"/g,'""')+'"')});
+        rows.push(cells.join(','));
+      });
+      if(!rows.length)return;
+      var a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\n')],{type:'text/csv;charset=utf-8'}));
+      a.download='表格.csv';
+      document.body.appendChild(a);a.click();a.remove();toast('已导出 CSV');
     };
   });
   /* 双击气泡快速复制全文 */
@@ -1714,6 +1741,8 @@ function openSet(){
   $('#ttsRateV').textContent=(cfg.ttsRate||1).toFixed(1);
   $('#fontSz').value=cfg.fontSize||16;
   $('#fontSzV').textContent=cfg.fontSize||16;
+  $('#collapseAt').value=(cfg.collapseAt===0)?0:(cfg.collapseAt||3000);
+  $('#collapseV').textContent=(cfg.collapseAt===0)?0:(cfg.collapseAt||3000);
   $('#setMask').classList.add('on');
   renderModelList();
   renderVoiceList();
@@ -1793,6 +1822,7 @@ $('#sessSearch').addEventListener('keydown',function(e){if(e.key==='Escape'){thi
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=function(){if($('#setMask').classList.contains('on'))renderVoiceList()};
 $('#ttsRate').addEventListener('input',function(){$('#ttsRateV').textContent=parseFloat(this.value).toFixed(1)});
 $('#fontSz').addEventListener('input',function(){var v=parseInt(this.value)||16;$('#fontSzV').textContent=v;document.documentElement.style.setProperty('--msgfs',v+'px')});
+$('#collapseAt').addEventListener('input',function(){$('#collapseV').textContent=this.value}); /* v38 折叠阈值实时显示 */
 function closeSide(){$('#sidebar').classList.remove('on');$('#maskSide').classList.remove('on')}
 $('#maskSide').onclick=closeSide;
 $('#btnTheme').onclick=toggleTheme;
@@ -2059,6 +2089,8 @@ $('#btnSaveSet').onclick=function(){
   cfg.ttsAuto=$('#ttsAuto').checked;
   cfg.ttsRate=parseFloat($('#ttsRate').value)||1;
   cfg.fontSize=parseInt($('#fontSz').value)||16;
+  var _ca=parseInt($('#collapseAt').value); /* v38 折叠阈值 */
+  cfg.collapseAt=(_ca===0)?0:(_ca||3000);
   persistCfg();
   closeSet();renderAll();
   toast(cfg.key?'已保存(使用自己的 Key)':'已保存(内置 Key)');
