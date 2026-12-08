@@ -6,6 +6,33 @@
 <meta name="theme-color" content="#0b1020">
 <meta name="color-scheme" content="dark light">
 <title>智能AI助手</title>
+<script>
+/* 动态生成主屏图标与 manifest（添加到主屏幕时生效） */
+(function(){
+  try{
+    var c=document.createElement('canvas');c.width=c.height=180;
+    var x=c.getContext('2d');
+    var g=x.createLinearGradient(0,0,180,180);
+    g.addColorStop(0,'#3d6bff');g.addColorStop(1,'#8b5cf6');
+    x.fillStyle=g;
+    if(x.roundRect){x.beginPath();x.roundRect(0,0,180,180,40);x.fill()}
+    else{x.fillRect(0,0,180,180)}
+    x.fillStyle='#fff';x.font='700 84px -apple-system,PingFang SC,sans-serif';
+    x.textAlign='center';x.textBaseline='middle';x.fillText('AI',90,94);
+    var icon=c.toDataURL('image/png');
+    var l=document.createElement('link');l.rel='apple-touch-icon';l.href=icon;
+    document.head.appendChild(l);
+    var f=document.createElement('link');f.rel='icon';f.href=icon;
+    document.head.appendChild(f);
+    var man={name:'智能AI助手',short_name:'AI助手',start_url:'.',display:'standalone',
+      background_color:'#0b1020',theme_color:'#0b1020',
+      icons:[{src:icon,sizes:'180x180',type:'image/png'}]};
+    var m=document.createElement('link');m.rel='manifest';
+    m.href='data:application/manifest+json,'+encodeURIComponent(JSON.stringify(man));
+    document.head.appendChild(m);
+  }catch(e){}
+})();
+</script>
 <style>
 :root{
   --bg:#f5f7fb; --bg2:#ffffff; --bg3:#eef1f7; --line:#e3e8f0; --line2:#edf0f6;
@@ -395,6 +422,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
     </div>
     <button class="newchat" id="btnNew"><span>＋</span> 新建对话</button>
     <div class="side-label">对话记录</div>
+    <input id="sessSearch" type="search" placeholder="🔍 搜索对话" style="margin:0 10px 6px;padding:7px 12px;border:1px solid var(--line);border-radius:99px;background:var(--bg2);color:var(--fg);font-size:13px;outline:none;width:calc(100% - 20px)">
     <div id="sessions"></div>
     <div class="side-foot">
       <div class="user-card">
@@ -894,7 +922,14 @@ function renderEmpty(){
 }
 function renderSessions(){
   var box=$('#sessions');box.innerHTML='';
+  var kw=($('#sessSearch')&&$('#sessSearch').value||'').trim().toLowerCase();
+  var shown=0;
   sessions.forEach(function(s){
+    if(kw&&(s.title||'').toLowerCase().indexOf(kw)<0){
+      var hit=(s.msgs||[]).some(function(m){return (m.content||'').toLowerCase().indexOf(kw)>=0});
+      if(!hit)return;
+    }
+    shown++;
     var d=document.createElement('div');
     d.className='sess'+(s.id===activeId?' on':'');
     d.innerHTML='<span>💬</span><span class="t">'+esc(s.title)+'</span>';
@@ -907,6 +942,12 @@ function renderSessions(){
     d.onclick=function(){activeId=s.id;persist();renderAll();closeSide()};
     box.appendChild(d);
   });
+  if(kw&&!shown){
+    var e=document.createElement('div');
+    e.style.cssText='padding:14px 12px;font-size:12.5px;color:var(--fg3);text-align:center';
+    e.textContent='没有匹配「'+kw+'」的对话';
+    box.appendChild(e);
+  }
   var stat=$('#userStat');
   if(stat) stat.textContent=sessions.length+' 条对话';
 }
@@ -1346,7 +1387,11 @@ var PROBE_LIST=[
   {id:'liquid/lfm-3-1.7b:free',name:'Liquid 1.7B（轻量）'}
 ];
 var MODEL_STATUS=load('aihub.mstat',{});
-var probeTimer=null,probing=false;
+var probeTimer=null,probing=false,listRaf=0;
+function renderModelListSoon(){
+  if(listRaf)return;
+  listRaf=requestAnimationFrame(function(){listRaf=0;renderModelList()});
+}
 function saveMStat(){save('aihub.mstat',MODEL_STATUS)}
 function probeModel(mid,cb){
   var done=false,t0=Date.now();
@@ -1371,7 +1416,7 @@ function probeAll(){
     if(i>=PROBE_LIST.length){probing=false;renderModelList();return}
     var mid=PROBE_LIST[i++].id;
     probeModel(mid,function(st,ms){
-      MODEL_STATUS[mid]={st:st,ts:Date.now(),ms:ms||0};saveMStat();renderModelList();
+      MODEL_STATUS[mid]={st:st,ts:Date.now(),ms:ms||0};saveMStat();renderModelListSoon();
       setTimeout(next,250);
     });
   })();
@@ -1506,6 +1551,8 @@ $('#btnNew').onclick=function(){
   sessions.unshift(s);activeId=s.id;persist();renderAll();closeSide();
 };
 $('#btnMenu').onclick=function(){$('#sidebar').classList.add('on');$('#maskSide').classList.add('on')};
+$('#sessSearch').addEventListener('input',renderSessions);
+$('#sessSearch').addEventListener('keydown',function(e){if(e.key==='Escape'){this.value='';renderSessions();this.blur()}});
 function closeSide(){$('#sidebar').classList.remove('on');$('#maskSide').classList.remove('on')}
 $('#maskSide').onclick=closeSide;
 $('#btnTheme').onclick=toggleTheme;
