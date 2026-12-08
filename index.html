@@ -544,6 +544,10 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       </label>
     </div>
     <div class="fld">
+      <label>朗读语速：<b id="ttsRateV">1.0</b> 倍</label>
+      <input type="range" id="ttsRate" min="0.6" max="1.6" step="0.1" value="1.0" style="padding:0">
+    </div>
+    <div class="fld">
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
         <input type="checkbox" id="ttsAuto" style="width:auto;margin:0">
         AI 回复后自动朗读（用上方选中的声线）
@@ -968,8 +972,8 @@ function speakText(md,btn){
   var u=new SpeechSynthesisUtterance(ttsPlain(md).slice(0,3000));
   u.lang='zh-CN';
   var sysV=pickVoice(p);
-  if(sysV){u.voice=sysV;u.pitch=1;u.rate=p.rate}
-  else{u.pitch=p.pitch;u.rate=p.rate}
+  if(sysV){u.voice=sysV;u.pitch=1;u.rate=p.rate*(cfg.ttsRate||1)}
+  else{u.pitch=p.pitch;u.rate=p.rate*(cfg.ttsRate||1)}
   u.onend=function(){if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}};
   u.onerror=function(){if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null;toast('当前设备没有可用的语音，换个浏览器试试')}};
   ttsBtn=btn;btn.textContent='⏹ 停止';
@@ -1006,6 +1010,17 @@ function renderSessions(){
     var d=document.createElement('div');
     d.className='sess'+(s.id===activeId?' on':'');
     d.innerHTML='<span>💬</span><span class="t">'+esc(s.title)+'</span>';
+    var rn=document.createElement('button');rn.className='x';rn.textContent='✎';rn.title='重命名';
+    rn.onclick=function(e){e.stopPropagation();
+      var nv=prompt('给这条对话起个名字：',s.title);
+      if(nv===null)return;
+      nv=nv.trim().slice(0,40);
+      if(!nv)return;
+      s.title=nv;persist();renderSessions();
+      if(s.id===activeId){var t=$('#topTitle');if(t)t.textContent=nv}
+      toast('已重命名');
+    };
+    d.appendChild(rn);
     var x=document.createElement('button');x.className='x';x.textContent='✕';x.title='删除';
     x.onclick=function(e){e.stopPropagation();
       sessions=sessions.filter(function(v){return v.id!==s.id});
@@ -1060,6 +1075,9 @@ function renderMsg(m,idx){
       else download(blocks[i]);
     };
   });
+  /* 双击气泡快速复制全文 */
+  var bodyEl=d.querySelector(me?'.bubble':'.md');
+  if(bodyEl) bodyEl.addEventListener('dblclick',function(){cp(m.content);toast('已复制整条消息')});
   return d;
 }
 /* 撤回动画：淡出并盖上「已撤回」小标签，再执行后续操作 */
@@ -1564,6 +1582,8 @@ function openSet(){
   $('#memOn').checked=cfg.memOn!==false;
   $('#showModel').checked=!!cfg.showModel;
   $('#ttsAuto').checked=!!cfg.ttsAuto;
+  $('#ttsRate').value=cfg.ttsRate||1;
+  $('#ttsRateV').textContent=(cfg.ttsRate||1).toFixed(1);
   $('#setMask').classList.add('on');
   renderModelList();
   renderVoiceList();
@@ -1636,6 +1656,7 @@ $('#btnMenu').onclick=function(){$('#sidebar').classList.add('on');$('#maskSide'
 $('#sessSearch').addEventListener('input',renderSessions);
 $('#sessSearch').addEventListener('keydown',function(e){if(e.key==='Escape'){this.value='';renderSessions();this.blur()}});
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=function(){if($('#setMask').classList.contains('on'))renderVoiceList()};
+$('#ttsRate').addEventListener('input',function(){$('#ttsRateV').textContent=parseFloat(this.value).toFixed(1)});
 function closeSide(){$('#sidebar').classList.remove('on');$('#maskSide').classList.remove('on')}
 $('#maskSide').onclick=closeSide;
 $('#btnTheme').onclick=toggleTheme;
@@ -1807,6 +1828,7 @@ $('#btnSaveSet').onclick=function(){
   cfg.memOn=$('#memOn').checked;
   cfg.showModel=$('#showModel').checked;
   cfg.ttsAuto=$('#ttsAuto').checked;
+  cfg.ttsRate=parseFloat($('#ttsRate').value)||1;
   persistCfg();
   closeSet();renderAll();
   toast(cfg.key?'已保存(使用自己的 Key)':'已保存(内置 Key)');
