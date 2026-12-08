@@ -243,6 +243,8 @@ button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit
 
 /* v33 性能：超长对话时，屏幕外的消息跳过渲染，滚动更顺滑 */
 #chat.long .msg{content-visibility:auto;contain-intrinsic-size:auto 100px}
+/* v34：关闭滚动锚定，避免懒渲染时程序滚动被顶回 */
+#chat{overflow-anchor:none}
 
 /* Markdown */
 .md{font-size:14.6px;word-break:break-word}
@@ -415,11 +417,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
 #imgPrev img{width:52px;height:52px;object-fit:cover;border-radius:9px;display:block}
 #imgPrevX{border:none;background:var(--bg3);color:var(--fg2);width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:12px;flex:0 0 24px}
 .bimg{max-width:min(260px,72%);border-radius:10px;display:block;margin:2px 0 6px}
-/* 撤回动画 */
-.msg.recalling{position:relative;animation:recallOut .5s ease forwards;pointer-events:none}
-@keyframes recallOut{to{opacity:0;transform:translateY(-10px) scale(.97);filter:blur(3px)}}
-.recall-tag{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:12px;color:var(--fg3);background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:3px 12px;z-index:2;animation:recallIn .3s ease}
-@keyframes recallIn{from{opacity:0;transform:translate(-50%,-30%)}}
+/* v34：撤回动画已按用户要求移除，删除/改写/重试直接生效 */
 </style>
 </head>
 <body>
@@ -488,6 +486,7 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
         <div class="hint">内容由 AI 生成，仅供参考 · 对话仅保存在本地</div>
       </div>
     </div>
+    <button class="to-bottom" id="btnTop" title="回到顶部" style="bottom:152px">↑</button>
     <button class="to-bottom" id="btnBottom" title="回到底部">↓</button>
   </main>
 </div>
@@ -663,7 +662,10 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
     <h3>⭐ 我的收藏</h3>
     <p class="sub" id="favSub">点 AI 消息下方的「⭐ 收藏」，好回答就能存到这里，删了对话也不怕。</p>
     <div id="favList" style="max-height:46dvh;overflow-y:auto"></div>
-    <div class="btns"><button class="btn pri" id="btnCloseFavs">关闭</button></div>
+    <div class="btns">
+      <button class="btn" id="btnExportFavs">📤 导出收藏</button>
+      <button class="btn pri" id="btnCloseFavs">关闭</button>
+    </div>
   </div>
 </div>
 
@@ -1134,13 +1136,9 @@ function renderMsg(m,idx){
   if(bodyEl) bodyEl.addEventListener('dblclick',function(){cp(m.content);toast('已复制整条消息')});
   return d;
 }
-/* 撤回动画：淡出并盖上「已撤回」小标签，再执行后续操作 */
+/* v34：撤回动画已移除，直接执行后续操作 */
 function recallMsg(el,cb){
-  if(!el||!el.parentNode){cb();return}
-  el.classList.add('recalling');
-  var tag=document.createElement('div');tag.className='recall-tag';tag.textContent='已撤回';
-  el.appendChild(tag);
-  setTimeout(cb,520);
+  cb();
 }
 function renderMsgs(){
   var s=getActive();
@@ -1180,6 +1178,7 @@ function scrollBottom(){chatEl.scrollTop=chatEl.scrollHeight;updateBottomBtn()}
 function updateBottomBtn(){
   var away=chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight>160;
   $('#btnBottom').classList.toggle('on',away);
+  $('#btnTop').classList.toggle('on',chatEl.scrollTop>160); /* v34 离顶部远时显示回到顶部 */
 }
 function autoSize(){var t=$('#ta');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,190)+'px'}
 function draftKey(){return ns('aihub.draft')}
@@ -1191,6 +1190,7 @@ function restoreDraft(){
 }
 chatEl.addEventListener('scroll',updateBottomBtn,{passive:true});
 $('#btnBottom').onclick=function(){scrollBottom();$('#ta').focus()};
+$('#btnTop').onclick=function(){chatEl.scrollTop=0;updateBottomBtn()}; /* v34 回到顶部 */
 
 var ctrl=null,streaming=false;
 function setBusy(b){
@@ -1846,6 +1846,17 @@ function openFavs(){
 $('#btnFavs').onclick=openFavs;
 $('#btnCloseFavs').onclick=function(){$('#favMask').classList.remove('on')};
 $('#favMask').onclick=function(e){if(e.target===$('#favMask'))$('#favMask').classList.remove('on')};
+$('#btnExportFavs').onclick=function(){ /* v34 导出收藏为 Markdown */
+  var favs=cfg.favs||[];
+  if(!favs.length){toast('还没有收藏，先收一条吧');return}
+  var md='# 我的收藏\n\n'+favs.map(function(f,i){
+    return '## '+(i+1)+' · '+new Date(f.ts||Date.now()).toLocaleString('zh-CN')+(f.sname?'（来自：'+f.sname+'）':'')+'\n\n'+(f.text||'');
+  }).join('\n\n---\n\n');
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown;charset=utf-8'}));
+  a.download='我的收藏.md';
+  document.body.appendChild(a);a.click();a.remove();toast('已导出收藏');
+};
 
 /* ===== 图片点击放大（v32） ===== */
 chatEl.addEventListener('click',function(e){
