@@ -1407,6 +1407,7 @@ function renderModelList(){
     var on=cfg.model===m.id;
     return '<div class="mrow'+(on?' on':'')+'" data-m="'+m.id+'"><span class="mdot" style="background:'+dotColor[st]+'"></span><span style="flex:1">'+m.name+'</span>'+(on?'<span>✓</span>':'')+'</div>';
   }).join('');
+  el.innerHTML=html;
   el.querySelectorAll('.mrow').forEach(function(r){
     r.onclick=function(){
       cfg.model=r.dataset.m==='__auto__'?AUTO_MODEL:r.dataset.m;persistCfg();
