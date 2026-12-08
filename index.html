@@ -1353,6 +1353,33 @@ if(window.visualViewport){
   });
 }
 
+/* ===== v44 手机手势：弹窗下滑关闭（在顶部时往下滑超过 90px） ===== */
+var _shY=0,_shEl=null;
+document.addEventListener('touchstart',function(e){
+  var m=e.target.closest?e.target.closest('.modal'):null;
+  if(m&&matchMedia('(max-width:820px)').matches&&m.scrollTop<=0){_shY=e.touches[0].clientY;_shEl=m}
+  else _shEl=null;
+},{passive:true});
+document.addEventListener('touchend',function(e){
+  if(!_shEl)return;
+  var dy=e.changedTouches[0].clientY-_shY;
+  var mask=_shEl.parentElement;
+  _shEl=null;
+  if(dy>90&&mask&&mask.classList&&mask.classList.contains('mask')){
+    if(mask.id==='setMask')closeSet();
+    else mask.classList.remove('on');
+  }
+},{passive:true});
+
+/* ===== v44 断网提醒：可切到内置测试模型继续用 ===== */
+window.addEventListener('offline',function(){toast('网络已断开，界面仍可离线打开')});
+
+/* ===== v44 离线缓存：二次打开秒开，断网也能打开界面 ===== */
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  navigator.serviceWorker.register('/sw.js').catch(function(){});
+}
+
+
 var ctrl=null,streaming=false;
 function setBusy(b){
   streaming=b;var btn=$('#send');
