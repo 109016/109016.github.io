@@ -118,6 +118,11 @@ button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit
 .sess .x{opacity:0;background:none;border:0;cursor:pointer;color:var(--fg3);font-size:14px;padding:0 2px;transition:.15s}
 .sess:hover .x{opacity:1}
 .sess .x:hover{color:var(--err)}
+/* v35 会话列表：标题+最后一条消息摘要 */
+.sess>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.sess .sp{font-size:11px;color:var(--fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v35 搜索命中高亮 */
+.sess mark{background:color-mix(in srgb,var(--pri) 35%,transparent);color:inherit;border-radius:3px;padding:0 1px}
 .side-foot{border-top:1px solid var(--line);padding:10px}
 .user-card{
   display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:8px;
@@ -1056,7 +1061,20 @@ function renderSessions(){
     shown++;
     var d=document.createElement('div');
     d.className='sess'+(s.id===activeId?' on':'');
-    d.innerHTML='<span>'+(s.pinned?'📌':'💬')+'</span><span class="t">'+esc(s.title)+'</span>';
+    /* v35：标题命中高亮 + 最后一条消息摘要 */
+    var _ttl=s.title||'';
+    var _hit=_ttl.toLowerCase().indexOf(kw);
+    var _ttlHtml=esc(_ttl);
+    if(kw&&_hit>=0){_ttlHtml=esc(_ttl.slice(0,_hit))+'<mark>'+esc(_ttl.slice(_hit,_hit+kw.length))+'</mark>'+esc(_ttl.slice(_hit+kw.length))}
+    var _last=(s.msgs&&s.msgs.length)?s.msgs[s.msgs.length-1]:null;
+    var _sp='';
+    if(_last){
+      var _txt=(_last.role==='user'?'你：':'AI：')+( _last.content||'').replace(/```[\s\S]*?```/g,'[代码]').replace(/\s+/g,' ');
+      if(_txt.length>42)_txt=_txt.slice(0,42)+'…';
+      var _tm=new Date(_last.ts||s.ts||Date.now()).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+      _sp='<span class="sp">'+esc(_txt)+'<span style="opacity:.7"> · '+_tm+'</span></span>';
+    }
+    d.innerHTML='<span>'+(s.pinned?'📌':'💬')+'</span><span><span class="t">'+_ttlHtml+'</span>'+_sp+'</span>';
     var pn=document.createElement('button');pn.className='x';pn.textContent=s.pinned?'📌':'📍';pn.title=s.pinned?'取消置顶':'置顶';
     pn.onclick=function(e){e.stopPropagation();
       if(s.pinned){delete s.pinned}
@@ -1712,7 +1730,8 @@ $('#btnNew').onclick=function(){
   sessions.unshift(s);activeId=s.id;persist();renderAll();closeSide();
 };
 $('#btnMenu').onclick=function(){$('#sidebar').classList.add('on');$('#maskSide').classList.add('on')};
-$('#sessSearch').addEventListener('input',renderSessions);
+var _ssT=null; /* v35 性能：搜索输入 150ms 防抖，避免每敲一个字就全量重渲染 */
+$('#sessSearch').addEventListener('input',function(){clearTimeout(_ssT);_ssT=setTimeout(renderSessions,150)});
 $('#sessSearch').addEventListener('keydown',function(e){if(e.key==='Escape'){this.value='';renderSessions();this.blur()}});
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=function(){if($('#setMask').classList.contains('on'))renderVoiceList()};
 $('#ttsRate').addEventListener('input',function(){$('#ttsRateV').textContent=parseFloat(this.value).toFixed(1)});
@@ -1988,6 +2007,11 @@ $('#btnSaveSet').onclick=function(){
   toast(cfg.key?'已保存(使用自己的 Key)':'已保存(内置 Key)');
 };
 document.addEventListener('keydown',function(e){
+  if((e.ctrlKey||e.metaKey)&&(e.key==='n'||e.key==='N')){ /* v35 快捷键：Ctrl/⌘+N 新建对话 */
+    e.preventDefault();
+    $('#btnNew').click();
+    return;
+  }
   if((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K')){ /* v33 快捷键：Ctrl/⌘+K 打开搜索对话 */
     e.preventDefault();
     $('#sidebar').classList.add('on');$('#maskSide').classList.add('on');
