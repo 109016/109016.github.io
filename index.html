@@ -579,6 +579,15 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
       <div id="modelList"></div>
       <div class="tip">🟢 可用 · 🟡 有点忙 · 🟠 繁忙 · 🔴 不可用；状态每 30 秒自动更新，也可点「刷新状态」。默认「⚡ 自动」每次挑最快最闲的模型；选定某个模型后不再自动切换。</div>
     </div>
+    <div class="fld" id="fldLocal" style="display:none">
+      <label>内置测试模型（仅管理员）</label>
+      <div class="mrow" id="localRow" style="cursor:pointer">
+        <span class="mdot" id="localDot" style="background:var(--fg3)"></span>
+        <span style="flex:1">🧪 内置测试模型（本地运行）<br><span style="font-size:11px;color:var(--fg3)" id="localSub">未加载 · 点击加载</span></span>
+        <span id="localCheck"></span>
+      </div>
+      <div class="tip">⚠️ 测试专用：模型直接跑在本机浏览器里，聊天内容不上传；首次使用需下载模型文件（约 300MB，建议 Wi-Fi），手机上速度较慢，回复质量有限。</div>
+    </div>
     <div class="fld">
       <label>模型名称</label>
       <input id="model" placeholder="auto = 自动挑最快" list="mlist">
@@ -1497,6 +1506,36 @@ function streamAssistant(s,src){
     tick();
   }
 
+  /* 内置测试模型（管理员）：本地推理，不走接口 */
+  if(cfg.model===LOCAL_MODEL_ID){
+    ai.model='内置测试模型（本地）';
+    if(!localPipe){
+      fullText='> ⚠️ **内置测试模型还没加载**\n>\n> 到设置 → 内置测试模型（仅管理员）里先点加载。\n';
+      ai.content=fullText;mdEl.innerHTML=mdToHtml(fullText,true);finalize(true);return;
+    }
+    if(hasImg){
+      fullText='> ⚠️ **内置测试模型暂不支持看图**\n>\n> 请到设置里切回在线模型再发图片。\n';
+      ai.content=fullText;mdEl.innerHTML=mdToHtml(fullText,true);finalize(true);return;
+    }
+    if(!localWarned){toast('⚠️ 内置测试模型：本地运行，回复质量有限');localWarned=true}
+    runLocal(history,function(tok){
+      fullText+=tok;typeTarget=fullText;ai.content=fullText;
+      if(!typeActive)startTypewriter();
+    },function(){
+      if(!typeActive&&fullText)startTypewriter();
+      var wait=setInterval(function(){
+        if(done){clearInterval(wait);return}
+        if(typedText.length-typoShown>=fullText.length){clearInterval(wait);finalize(false)}
+      },60);
+      setTimeout(function(){if(!done){clearInterval(wait);typedText=fullText;typoShown=0;finalize(false)}},8000);
+    },function(err){
+      clearTimeout(timeout);
+      var note='> ⚠️ **本地模型生成失败**\n>\n> 详情：`'+String(err&&err.message||err).slice(0,160)+'`\n';
+      ai.content=note;mdEl.innerHTML=mdToHtml(note,true);fullText=note;finalize(true);
+    });
+    return;
+  }
+
   var payload={model:reqModel||modelName(),messages:history,temperature:cfg.temp,stream:true};
 
   fetch(reqBase.replace(/\/+$/,'')+'/chat/completions',{
@@ -1767,6 +1806,79 @@ function renderModelList(){
 }
 $('#btnProbe').onclick=function(){probeAll()};
 
+/* ===== 内置测试模型（仅管理员）：Transformers.js 本地推理，聊天内容不出设备 ===== */
+var LOCAL_MODEL_ID='__local__';
+var localPipe=null,localLoading=false,localWarned=false;
+function updateLocalUI(){
+  var dot=$('#localDot'),sub=$('#localSub'),chk=$('#localCheck');
+  if(!dot)return;
+  var on=cfg.model===LOCAL_MODEL_ID;
+  if(localPipe){dot.style.background='var(--ok)';sub.textContent='已就绪 · 点击启用'}
+  else if(localLoading){dot.style.background='#e6b800';sub.textContent='加载中…首次需下载模型文件'}
+  else{dot.style.background='var(--fg3)';sub.textContent='未加载 · 点击加载'}
+  chk.textContent=on?'✓':'';
+}
+function loadLocalModel(){
+  if(localLoading||localPipe)return;
+  localLoading=true;updateLocalUI();
+  toast('开始下载内置测试模型…');
+  var mod=document.createElement('script');
+  mod.type='module';
+  mod.textContent="import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5+esm').then(function(T){window.__TF=T;window.dispatchEvent(new Event('tf-ready'))}).catch(function(e){window.__TFERR=String(e&&e.message||e);window.dispatchEvent(new Event('tf-err'))});";
+  document.head.appendChild(mod);
+}
+window.addEventListener('tf-ready',function(){
+  var T=window.__TF;
+  var dev=navigator.gpu?'webgpu':'wasm';
+  function build(d){
+    return T.pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{dtype:'q4',device:d,progress_callback:function(p){
+      if(p&&p.status==='progress'&&p.file&&/\.onnx/.test(p.file)){
+        var sub=$('#localSub');
+        if(sub)sub.textContent='下载中 '+Math.round(p.progress||0)+'%';
+      }
+    }});
+  }
+  function ok(pipe){localPipe=pipe;localLoading=false;updateLocalUI();toast('内置测试模型已就绪，点击它即可启用')}
+  build(dev).then(ok).catch(function(){
+    if(dev==='webgpu'){
+      build('wasm').then(ok).catch(function(e){localFail(e)});
+    }else localFail(new Error('load failed'));
+  });
+});
+function localFail(e){
+  localLoading=false;updateLocalUI();
+  toast('内置测试模型加载失败：'+String(e&&e.message||e).slice(0,60));
+}
+window.addEventListener('tf-err',function(){localFail(new Error(window.__TFERR||'引擎加载失败'))});
+$('#localRow').onclick=function(){
+  if(!isAdminUser())return;
+  if(localLoading){toast('模型还在加载，请稍等');return}
+  if(localPipe){
+    if(cfg.model===LOCAL_MODEL_ID){toast('已在用内置测试模型；点上方「⚡ 自动」可切回在线模型');return}
+    cfg.model=LOCAL_MODEL_ID;persistCfg();renderModelList();updateLocalUI();renderAll();
+    toast('已切换到内置测试模型（本地运行）');
+    return;
+  }
+  if(!confirm('⚠️ 启用内置测试模型前请阅读：\n\n1. 模型在本机浏览器里运行，聊天内容不会上传\n2. 首次使用需下载模型文件（约 300MB，建议 Wi-Fi）\n3. 手机上速度较慢，回复质量有限，仅供测试\n\n确定加载吗？'))return;
+  loadLocalModel();
+};
+function runLocal(messages,onToken,onDone,onError){
+  try{
+    var T=window.__TF;
+    var chat=[];
+    for(var i=0;i<messages.length;i++){
+      var m=messages[i];
+      if(m.role!=='user'&&m.role!=='assistant'&&m.role!=='system')continue;
+      var c=typeof m.content==='string'?m.content:(m.content&&m.content[0]&&m.content[0].text)||'';
+      if(!c)continue;
+      chat.push({role:m.role,content:c});
+    }
+    chat=chat.slice(-8);
+    var streamer=new T.TextStreamer(localPipe.tokenizer,{skip_prompt:true,skip_special_tokens:true,callback_function:onToken});
+    localPipe(chat,{max_new_tokens:512,do_sample:true,temperature:Math.min(cfg.temp||0.8,1.2),streamer:streamer}).then(onDone).catch(onError);
+  }catch(e){onError(e)}
+}
+
 function openSet(){
   var admin=isAdminUser();
   $('#fldPreset').style.display=admin?'':'none';
@@ -1775,6 +1887,8 @@ function openSet(){
   $('#setSub').textContent=admin
     ?'已内置 OpenRouter 免费模型；管理员可自定义任意 OpenAI 兼容接口。'
     :'选一个喜欢的模型就能用，接口由本站内置，免费。';
+  $('#fldLocal').style.display=admin?'':'none';
+  updateLocalUI();
   $('#baseUrl').value=cfg.base;
   $('#apiKey').value=cfg.key;
   $('#model').value=cfg.model;
