@@ -548,6 +548,11 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
       <textarea id="sysPrompt" placeholder="可留空。想定制性格时在这里写，例如：你是一个耐心的编程老师，回答时多给例子…"></textarea>
       <button class="btn" style="margin-top:8px" id="btnResetSys">恢复默认(清空)</button>
     </div>
+    <div class="fld">
+      <label>朗读声线</label>
+      <div id="voiceList" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
+      <div class="tip">四种声线任选：女声清亮、男声低沉。同一段回复点「🔊 朗读」就会用选中的声线念出来。</div>
+    </div>
     <div class="btns">
       <button class="btn" id="btnCloseSet">取消</button>
       <button class="btn pri" id="btnSaveSet">保存</button>
@@ -905,6 +910,36 @@ function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('on');cl
 
 /* ===== 语音朗读（浏览器自带 TTS，免费） ===== */
 var ttsBtn=null;
+var VOICE_PRESETS=[
+  {id:'f1',name:'👧 女声 · 清亮',pitch:1.15,rate:1.0,female:true},
+  {id:'f2',name:'👩 女声 · 温柔',pitch:1.3,rate:0.92,female:true},
+  {id:'m1',name:'👦 男声 · 沉稳',pitch:0.75,rate:0.95,female:false},
+  {id:'m2',name:'🧔 男声 · 浑厚',pitch:0.55,rate:0.85,female:false}
+];
+var FEMALE_HINT=/tingting|婷婷|婷婷|xiaoxiao|晓晓|xiaoyi|瑶瑶|yao(yi)?|lili|丽丽|meijia|美佳|mei-?jia|sin-?ji|female|女/i;
+var MALE_HINT=/li-?mu|立宏|yunyang|云扬|yunxi|云希|kangkang|康康|danny|male|男/i;
+function ttsVoices(){
+  if(!window.speechSynthesis)return[];
+  var vs=speechSynthesis.getVoices();
+  var zh=vs.filter(function(v){return /^zh/i.test(v.lang)});
+  return zh.length?zh:vs;
+}
+function pickVoice(p){
+  var vs=ttsVoices();
+  var want=p.female?FEMALE_HINT:MALE_HINT;
+  for(var i=0;i<vs.length;i++)if(want.test(vs[i].name))return vs[i];
+  return null;
+}
+function renderVoiceList(){
+  var el=$('#voiceList');if(!el)return;
+  el.innerHTML=VOICE_PRESETS.map(function(p){
+    var on=(cfg.ttsVoice||'f1')===p.id;
+    return '<button class="btn'+(on?' pri':'')+'" data-v="'+p.id+'" style="margin:0;font-size:12.5px;padding:7px 4px">'+p.name+'</button>';
+  }).join('');
+  el.querySelectorAll('button').forEach(function(b){
+    b.onclick=function(){cfg.ttsVoice=b.dataset.v;persistCfg();renderVoiceList();toast('朗读声线：'+b.textContent.replace(/^[^\u4e00-\u9fa5]*/,''))};
+  });
+}
 function ttsPlain(md){
   return md.replace(/```[\s\S]*?```/g,' 代码略。 ')
            .replace(/`([^`]*)`/g,'$1')
@@ -920,8 +955,12 @@ function toggleTts(md,btn){
   if(!window.speechSynthesis){toast('这个浏览器不支持朗读');return}
   if(ttsBtn===btn){ttsStop();return}
   ttsStop();
+  var p=VOICE_PRESETS.filter(function(v){return v.id===(cfg.ttsVoice||'f1')})[0]||VOICE_PRESETS[0];
   var u=new SpeechSynthesisUtterance(ttsPlain(md).slice(0,3000));
-  u.lang='zh-CN';u.rate=1;
+  u.lang='zh-CN';
+  var sysV=pickVoice(p);
+  if(sysV){u.voice=sysV;u.pitch=1;u.rate=p.rate}
+  else{u.pitch=p.pitch;u.rate=p.rate}
   u.onend=function(){if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}};
   u.onerror=function(){if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null;toast('当前设备没有可用的语音，换个浏览器试试')}};
   ttsBtn=btn;btn.textContent='⏹ 停止';
@@ -1513,6 +1552,7 @@ function openSet(){
   $('#showModel').checked=!!cfg.showModel;
   $('#setMask').classList.add('on');
   renderModelList();
+  renderVoiceList();
   probeAll();
   if(probeTimer)clearInterval(probeTimer);
   probeTimer=setInterval(probeAll,30000);
@@ -1581,6 +1621,7 @@ $('#btnNew').onclick=function(){
 $('#btnMenu').onclick=function(){$('#sidebar').classList.add('on');$('#maskSide').classList.add('on')};
 $('#sessSearch').addEventListener('input',renderSessions);
 $('#sessSearch').addEventListener('keydown',function(e){if(e.key==='Escape'){this.value='';renderSessions();this.blur()}});
+if(window.speechSynthesis)speechSynthesis.onvoiceschanged=function(){if($('#setMask').classList.contains('on'))renderVoiceList()};
 function closeSide(){$('#sidebar').classList.remove('on');$('#maskSide').classList.remove('on')}
 $('#maskSide').onclick=closeSide;
 $('#btnTheme').onclick=toggleTheme;
