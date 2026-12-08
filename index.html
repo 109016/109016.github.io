@@ -422,6 +422,13 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
   .to-bottom{right:12px;bottom:96px}
   #statusBar{padding:6px 10px;gap:6px}
 }
+/* v39 手机优化：触屏没有悬停，操作按钮直接显示并加大点击区 */
+@media(hover:none){
+  .acts{opacity:1}
+  .acts button{padding:6px 11px}
+  .sess .x{opacity:1}
+  .sess{padding:10px 12px}
+}
 /* 图像理解 */
 #imgPrev{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:6px 10px 6px 6px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;width:fit-content;max-width:100%}
 #imgPrev img{width:52px;height:52px;object-fit:cover;border-radius:9px;display:block}
@@ -1289,6 +1296,21 @@ function restoreDraft(){
 chatEl.addEventListener('scroll',updateBottomBtn,{passive:true});
 $('#btnBottom').onclick=function(){scrollBottom();$('#ta').focus()};
 $('#btnTop').onclick=function(){chatEl.scrollTop=0;updateBottomBtn()}; /* v34 回到顶部 */
+
+/* ===== v39 手机手势：屏幕左缘右滑打开侧边栏，侧边栏内左滑关闭 ===== */
+var _swX=0,_swY=0,_swOpen=false;
+document.addEventListener('touchstart',function(e){
+  var t=e.touches[0];
+  _swX=t.clientX;_swY=t.clientY;
+  _swOpen=$('#sidebar').classList.contains('on');
+},{passive:true});
+document.addEventListener('touchend',function(e){
+  var t=e.changedTouches[0];
+  var dx=t.clientX-_swX,dy=t.clientY-_swY;
+  if(Math.abs(dx)<60||Math.abs(dy)>50)return;
+  if(!_swOpen&&_swX<28&&dx>0){$('#sidebar').classList.add('on');$('#maskSide').classList.add('on')}
+  else if(_swOpen&&dx<0){closeSide()}
+},{passive:true});
 
 var ctrl=null,streaming=false;
 function setBusy(b){
