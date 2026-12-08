@@ -9,6 +9,9 @@
 <link rel="preconnect" href="https://openrouter.ai" crossorigin>
 <link rel="dns-prefetch" href="https://openrouter.ai">
 <link rel="preconnect" href="https://text.pollinations.ai" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://huggingface.co" crossorigin>
+<link rel="preconnect" href="https://cdn-lfs.huggingface.co" crossorigin>
 <link rel="dns-prefetch" href="https://text.pollinations.ai">
 <title>智能AI助手</title>
 <script>
@@ -371,6 +374,16 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
   opacity:0;pointer-events:none;transition:.22s;box-shadow:var(--shadow-lg);
 }
 #toast.on{opacity:1;transform:translate(-50%,0)}
+/* v46 全局下载进度条 */
+#dlProg{
+  position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-16px);z-index:210;
+  background:var(--card,#1a1f2e);border:1px solid var(--line,#333);border-radius:14px;
+  padding:8px 14px 10px;font-size:12.5px;min-width:200px;max-width:86vw;
+  opacity:0;pointer-events:none;transition:.25s;box-shadow:var(--shadow-lg);
+}
+#dlProg.on{opacity:1;transform:translate(-50%,0)}
+#dlProg .bar{height:5px;border-radius:3px;background:color-mix(in srgb,var(--fg) 12%,transparent);margin-top:6px;overflow:hidden}
+#dlProg .bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--ok,#4ade80);transition:width .3s}
 #maskSide{display:none}
 
 /* ===== 密码锁 ===== */
@@ -648,10 +661,10 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
     <div class="fld">
       <label>朗读引擎</label>
       <select id="ttsEngine">
+        <option value="kokoro">内置自然语音（默认，首次下载约90MB，离线可用）</option>
         <option value="sys">系统语音（即开即用）</option>
-        <option value="kokoro">内置自然语音（首次下载约90MB，离线可用）</option>
       </select>
-      <div class="tip" id="kokoroTip">内置自然语音由 Kokoro 模型在本机浏览器生成，音色更自然，只读纯文字（代码、链接、表情会自动跳过）。</div>
+      <div class="tip" id="kokoroTip">内置自然语音为默认引擎，由 Kokoro 模型在本机浏览器生成，中英文音色都有，只读纯文字（代码、链接、表情会自动跳过）。</div>
     </div>
     <div class="fld">
       <label>朗读声线</label>
@@ -785,6 +798,7 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
 <input type="file" id="imgInput" accept="image/*" style="display:none">
 <input type="file" id="restoreInput" accept="application/json,.json" style="display:none">
 <div id="toast"></div>
+<div id="dlProg"><span id="dlProgTxt">下载中</span><div class="bar"><i id="dlProgBar"></i></div></div>
 <script>
 (function(){
 'use strict';
@@ -1051,7 +1065,7 @@ var VOICE_PRESETS=[
 ];
 var FEMALE_HINT=/tingting|婷婷|婷婷|xiaoxiao|晓晓|xiaoyi|瑶瑶|yao(yi)?|lili|丽丽|meijia|美佳|mei-?jia|sin-?ji|female|女/i;
 var MALE_HINT=/li-?mu|立宏|yunyang|云扬|yunxi|云希|kangkang|康康|danny|male|男/i;
-/* v45 内置自然语音（Kokoro-82M，本机浏览器运行，Apache 2.0） */
+/* v45 内置自然语音（Kokoro-82M，本机浏览器运行，Apache 2.0）；v46 加英文音色 */
 var KOKORO_VOICES=[
   {id:'zf_xiaobei',name:'👧 小贝 · 女声活泼'},
   {id:'zf_xiaoni',name:'👩 小妮 · 女声温柔'},
@@ -1060,9 +1074,29 @@ var KOKORO_VOICES=[
   {id:'zm_yunjian',name:'🧔 云健 · 男声浑厚'},
   {id:'zm_yunxi',name:'👦 云希 · 男声清亮'},
   {id:'zm_yunxia',name:'👦 云夏 · 男声少年'},
-  {id:'zm_yunyang',name:'👨 云扬 · 男声播音'}
+  {id:'zm_yunyang',name:'👨 云扬 · 男声播音'},
+  {id:'af_heart',name:'❤️ Heart · 女声明亮',en:true},
+  {id:'af_bella',name:'✨ Bella · 女声热情',en:true},
+  {id:'af_nicole',name:'🌙 Nicole · 女声轻柔',en:true},
+  {id:'af_sky',name:'🌤 Sky · 女声清脆',en:true},
+  {id:'am_michael',name:'🎤 Michael · 男声沉稳',en:true},
+  {id:'am_fenrir',name:'⚡ Fenrir · 男声低沉',en:true},
+  {id:'bm_george',name:'🎩 George · 男声优雅',en:true},
+  {id:'bf_emma',name:'📖 Emma · 女声知性',en:true}
 ];
 var kokoroTTS=null,kokoroLoading=false,kokoroAbort=false,kokoroAudio=null;
+/* v46 全局下载进度条 */
+function showProg(label,pct){
+  var p=$('#dlProg');if(!p)return;
+  $('#dlProgTxt').textContent=label;
+  $('#dlProgBar').style.width=Math.max(0,Math.min(100,pct||0))+'%';
+  p.classList.add('on');
+}
+function hideProg(){var p=$('#dlProg');if(p)p.classList.remove('on')}
+/* v46 朗读播放期间保持屏幕常亮（手机） */
+var wakeLock=null;
+function reqWake(){if(navigator.wakeLock&&navigator.wakeLock.request){navigator.wakeLock.request('screen').then(function(w){wakeLock=w}).catch(function(){})}}
+function relWake(){if(wakeLock){try{wakeLock.release()}catch(e){}wakeLock=null}}
 function ttsVoices(){
   if(!window.speechSynthesis)return[];
   var vs=speechSynthesis.getVoices();
@@ -1077,18 +1111,32 @@ function pickVoice(p){
 }
 function renderVoiceList(){
   var el=$('#voiceList');if(!el)return;
-  var kokoro=(cfg.ttsEngine==='kokoro');
-  var list=kokoro?KOKORO_VOICES:VOICE_PRESETS;
-  el.innerHTML=list.map(function(p){
-    var on=(cfg.ttsVoice||'f1')===p.id;
-    return '<button class="btn'+(on?' pri':'')+'" data-v="'+p.id+'" style="margin:0;font-size:12.5px;padding:7px 4px">'+p.name+'</button>';
-  }).join('');
+  var kokoro=cfg.ttsEngine!=='sys'; /* v46 默认内置自然语音 */
+  var html='';
+  if(kokoro){
+    html+='<div style="grid-column:1/-1;font-size:11.5px;color:var(--fg3);margin-top:2px">中文音色</div>';
+    html+=KOKORO_VOICES.filter(function(p){return !p.en}).map(function(p){
+      var on=(cfg.ttsVoice||'zf_xiaoxiao')===p.id;
+      return '<button class="btn'+(on?' pri':'')+'" data-v="'+p.id+'" style="margin:0;font-size:12.5px;padding:7px 4px">'+p.name+'</button>';
+    }).join('');
+    html+='<div style="grid-column:1/-1;font-size:11.5px;color:var(--fg3);margin-top:6px">English 音色（读英文更地道）</div>';
+    html+=KOKORO_VOICES.filter(function(p){return p.en}).map(function(p){
+      var on=cfg.ttsVoice===p.id;
+      return '<button class="btn'+(on?' pri':'')+'" data-v="'+p.id+'" style="margin:0;font-size:12.5px;padding:7px 4px">'+p.name+'</button>';
+    }).join('');
+  }else{
+    html=VOICE_PRESETS.map(function(p){
+      var on=(cfg.ttsVoice||'f1')===p.id;
+      return '<button class="btn'+(on?' pri':'')+'" data-v="'+p.id+'" style="margin:0;font-size:12.5px;padding:7px 4px">'+p.name+'</button>';
+    }).join('');
+  }
+  el.innerHTML=html;
   el.querySelectorAll('button').forEach(function(b){
-    b.onclick=function(){cfg.ttsVoice=b.dataset.v;persistCfg();renderVoiceList();toast('朗读声线：'+b.textContent.replace(/^[^\u4e00-\u9fa5]*/,''))};
+    b.onclick=function(){cfg.ttsVoice=b.dataset.v;persistCfg();renderVoiceList();toast('朗读声线：'+b.textContent.replace(/^[^\u4e00-\u9fa5A-Za-z]*/,''))};
   });
   var tip=$('#voiceTip');
   if(tip)tip.textContent=kokoro
-    ?'内置自然语音共 8 个中文音色（4 女 4 男），首次朗读需下载模型（约 90MB），之后离线可用。'
+    ?'内置自然语音共 16 个音色：8 个中文（4 女 4 男）+ 8 个英文。首次朗读需下载模型（约 90MB），之后离线可用。'
     :'四种声线任选：女声清亮、男声低沉。同一段回复点「🔊 朗读」就会用选中的声线念出来。';
 }
 function ttsPlain(md){
@@ -1123,7 +1171,7 @@ function ttsStop(){
   if(ttsBtn){ttsBtn.textContent='🔊 朗读';ttsBtn=null}
 }
 function toggleTts(md,btn){
-  if(cfg.ttsEngine==='kokoro'){
+  if(cfg.ttsEngine!=='sys'){ /* v46 默认内置自然语音 */
     if(ttsBtn===btn){ttsStop();return}
     ttsStop();
     speakText(md,btn);
@@ -1149,6 +1197,7 @@ function sysSpeak(md,btn){
 /* ===== v45 内置自然语音（Kokoro） ===== */
 function kokoroStopPlay(){
   kokoroAbort=true;
+  relWake();
   if(kokoroAudio){try{kokoroAudio.pause()}catch(e){}kokoroAudio=null}
 }
 function loadKokoro(cb){
@@ -1167,19 +1216,22 @@ function loadKokoro(cb){
     var dev=navigator.gpu?'webgpu':'wasm';
     function build(d){
       return K.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:d,progress_callback:function(p){
-        if(p&&p.status==='progress'&&tip)tip.textContent='下载中 '+Math.round(p.progress||0)+'%';
+        if(p&&p.status==='progress'&&/\.onnx/.test(p.file||'')){
+          showProg('内置语音模型下载中',p.progress||0); /* v46 全局进度条 */
+          if(tip)tip.textContent='下载中 '+Math.round(p.progress||0)+'%';
+        }
       }});
     }
-    function ok(t){kokoroTTS=t;kokoroLoading=false;if(tip)tip.textContent='';toast('内置自然语音已就绪');cb(true)}
+    function ok(t){kokoroTTS=t;kokoroLoading=false;hideProg();if(tip)tip.textContent='';toast('内置自然语音已就绪');cb(true)}
     build(dev).then(ok).catch(function(){
       if(dev==='webgpu')build('wasm').then(ok).catch(fail);
       else fail(new Error('load failed'));
     });
-    function fail(e){kokoroLoading=false;if(tip)tip.textContent='';toast('内置语音加载失败：'+String(e&&e.message||e).slice(0,60));cb(false)}
+    function fail(e){kokoroLoading=false;hideProg();if(tip)tip.textContent='';toast('内置语音加载失败：'+String(e&&e.message||e).slice(0,60));cb(false)}
   });
   window.addEventListener('kk-err',function once(){
     window.removeEventListener('kk-err',once);
-    kokoroLoading=false;
+    kokoroLoading=false;hideProg();
     toast('内置语音引擎加载失败：'+String(window.__KKERR||'').slice(0,60));
     cb(false);
   });
@@ -1187,40 +1239,48 @@ function loadKokoro(cb){
 function kokoroSpeak(md,btn){
   var text=ttsPlain(md).slice(0,6000);
   if(!text){toast('这段没有可朗读的文字');return}
-  var voice=cfg.ttsVoice&&/^z[fm]_/.test(cfg.ttsVoice)?cfg.ttsVoice:'zf_xiaoxiao';
+  var voice=KOKORO_VOICES.some(function(v){return v.id===cfg.ttsVoice})?cfg.ttsVoice:'zf_xiaoxiao';
   var parts=chunkText(text,180);
   var speed=Math.min(Math.max(cfg.ttsRate||1,0.6),1.4);
-  ttsBtn=btn;btn.textContent='⏹ 停止';
+  ttsBtn=btn;btn.textContent='⏳ 生成中';
   kokoroAbort=false;
-  var i=0;
+  reqWake(); /* v46 手机播放期间保持屏幕常亮 */
+  /* v46 边播边生成：当前段播放时预生成下一段，消除段间等待 */
+  function genSeg(seg){return kokoroTTS.generate(seg,{voice:voice,speed:speed})}
+  var idx=0,genPromise=genSeg(parts[0]);
   function next(){
     if(kokoroAbort)return;
-    if(i>=parts.length){
+    if(idx>=parts.length){
+      relWake();
       if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
       return;
     }
-    var seg=parts[i++];
-    try{
-      kokoroTTS.generate(seg,{voice:voice,speed:speed}).then(function(out){
-        if(kokoroAbort)return;
-        var blob=(out&&typeof out.toBlob==='function')?out.toBlob():(out&&out.blob?out.blob:out);
-        if(!(blob instanceof Blob)){finishErr(new Error('音频数据异常'));return}
-        var url=URL.createObjectURL(blob);
-        var a=new Audio(url);
-        kokoroAudio=a;
-        a.onended=function(){URL.revokeObjectURL(url);if(kokoroAudio===a)kokoroAudio=null;next()};
-        a.onerror=function(){URL.revokeObjectURL(url);finishErr(new Error('播放失败'))};
-        a.play().catch(function(e){
-          URL.revokeObjectURL(url);
-          if(e&&e.name==='NotAllowedError'){ /* 自动播放被拦截，请用户再点一次 */
-            if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
-            toast('浏览器拦截了自动播放，请再点一次「朗读」按钮');
-          }else finishErr(e);
-        });
-      }).catch(finishErr);
-    }catch(e){finishErr(e)}
+    var nextIdx=idx+1;
+    var nextGen=nextIdx<parts.length?genSeg(parts[nextIdx]):null;
+    if(nextGen)nextGen.catch(function(){}); /* 预生成失败等轮到它时再报 */
+    genPromise.then(function(out){
+      if(kokoroAbort){relWake();return}
+      idx=nextIdx;genPromise=nextGen;
+      btn.textContent='⏹ 停止';
+      var blob=(out&&typeof out.toBlob==='function')?out.toBlob():(out&&out.blob?out.blob:out);
+      if(!(blob instanceof Blob)){finishErr(new Error('音频数据异常'));return}
+      var url=URL.createObjectURL(blob);
+      var a=new Audio(url);
+      kokoroAudio=a;
+      a.onended=function(){URL.revokeObjectURL(url);if(kokoroAudio===a)kokoroAudio=null;next()};
+      a.onerror=function(){URL.revokeObjectURL(url);finishErr(new Error('播放失败'))};
+      a.play().catch(function(e){
+        URL.revokeObjectURL(url);
+        if(e&&e.name==='NotAllowedError'){ /* 自动播放被拦截，请用户再点一次 */
+          relWake();
+          if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
+          toast('浏览器拦截了自动播放，请再点一次「朗读」按钮');
+        }else finishErr(e);
+      });
+    }).catch(finishErr);
   }
   function finishErr(e){
+    relWake();
     if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
     if(!kokoroAbort)toast('内置语音播放失败：'+String(e&&e.message||e).slice(0,50));
   }
@@ -1232,7 +1292,7 @@ function ensureKokoro(cb){
   loadKokoro(cb);
 }
 function speakText(md,btn){
-  if(cfg.ttsEngine==='kokoro'){
+  if(cfg.ttsEngine!=='sys'){ /* v46 默认内置自然语音 */
     if(kokoroTTS){kokoroSpeak(md,btn);return}
     ensureKokoro(function(ok){if(ok)kokoroSpeak(md,btn);else sysSpeak(md,btn)});
     return;
@@ -2014,12 +2074,13 @@ window.addEventListener('tf-ready',function(){
   function build(d){
     return T.pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{dtype:'q4',device:d,progress_callback:function(p){
       if(p&&p.status==='progress'&&p.file&&/\.onnx/.test(p.file)){
+        showProg('内置测试模型下载中',p.progress||0); /* v46 全局进度条 */
         var sub=$('#localSub');
         if(sub)sub.textContent='下载中 '+Math.round(p.progress||0)+'%';
       }
     }});
   }
-  function ok(pipe){localPipe=pipe;localLoading=false;updateLocalUI();toast('内置测试模型已就绪，点击它即可启用')}
+  function ok(pipe){localPipe=pipe;localLoading=false;hideProg();updateLocalUI();toast('内置测试模型已就绪，点击它即可启用')}
   build(dev).then(ok).catch(function(){
     if(dev==='webgpu'){
       build('wasm').then(ok).catch(function(e){localFail(e)});
@@ -2027,7 +2088,7 @@ window.addEventListener('tf-ready',function(){
   });
 });
 function localFail(e){
-  localLoading=false;updateLocalUI();
+  localLoading=false;hideProg();updateLocalUI();
   toast('内置测试模型加载失败：'+String(e&&e.message||e).slice(0,60));
 }
 window.addEventListener('tf-err',function(){localFail(new Error(window.__TFERR||'引擎加载失败'))});
@@ -2081,7 +2142,7 @@ function openSet(){
   $('#memOn').checked=cfg.memOn!==false;
   $('#showModel').checked=!!cfg.showModel;
   $('#ttsAuto').checked=!!cfg.ttsAuto;
-  $('#ttsEngine').value=(cfg.ttsEngine==='kokoro')?'kokoro':'sys'; /* v45 朗读引擎回填 */
+  $('#ttsEngine').value=cfg.ttsEngine==='sys'?'sys':'kokoro'; /* v46 默认内置自然语音 */
   $('#ttsRate').value=cfg.ttsRate||1;
   $('#ttsRateV').textContent=(cfg.ttsRate||1).toFixed(1);
   $('#fontSz').value=cfg.fontSize||16;
@@ -2166,10 +2227,11 @@ $('#sessSearch').addEventListener('input',function(){clearTimeout(_ssT);_ssT=set
 $('#sessSearch').addEventListener('keydown',function(e){if(e.key==='Escape'){this.value='';renderSessions();this.blur()}});
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=function(){if($('#setMask').classList.contains('on'))renderVoiceList()};
 $('#ttsRate').addEventListener('input',function(){$('#ttsRateV').textContent=parseFloat(this.value).toFixed(1)});
-$('#ttsEngine').onchange=function(){ /* v45 切换朗读引擎，声线列表跟随刷新 */
+$('#ttsEngine').onchange=function(){ /* v46 切换朗读引擎，声线列表跟随刷新 */
   cfg.ttsEngine=this.value;
-  if(cfg.ttsEngine==='kokoro'&&cfg.ttsVoice&&!/^z[fm]_/.test(cfg.ttsVoice))cfg.ttsVoice='zf_xiaoxiao';
-  if(cfg.ttsEngine==='sys'&&cfg.ttsVoice&&/^z[fm]_/.test(cfg.ttsVoice))cfg.ttsVoice='f1';
+  var inKokoro=KOKORO_VOICES.some(function(v){return v.id===cfg.ttsVoice});
+  if(cfg.ttsEngine!=='sys'&&!inKokoro)cfg.ttsVoice='zf_xiaoxiao';
+  if(cfg.ttsEngine==='sys'&&inKokoro)cfg.ttsVoice='f1';
   persistCfg();renderVoiceList();
 };
 $('#fontSz').addEventListener('input',function(){var v=parseInt(this.value)||16;$('#fontSzV').textContent=v;document.documentElement.style.setProperty('--msgfs',v+'px')});
@@ -2438,7 +2500,7 @@ $('#btnSaveSet').onclick=function(){
   cfg.memOn=$('#memOn').checked;
   cfg.showModel=$('#showModel').checked;
   cfg.ttsAuto=$('#ttsAuto').checked;
-  cfg.ttsEngine=$('#ttsEngine').value==='kokoro'?'kokoro':'sys'; /* v45 朗读引擎 */
+  cfg.ttsEngine=$('#ttsEngine').value==='sys'?'sys':'kokoro'; /* v46 默认内置自然语音 */
   cfg.ttsRate=parseFloat($('#ttsRate').value)||1;
   cfg.fontSize=parseInt($('#fontSz').value)||16;
   var _ca=parseInt($('#collapseAt').value); /* v38 折叠阈值 */
