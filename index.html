@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b1020">
 <meta name="color-scheme" content="dark light">
+<!-- v37 性能：提前与模型接口建立连接，首条消息更快发出 -->
+<link rel="preconnect" href="https://openrouter.ai" crossorigin>
+<link rel="dns-prefetch" href="https://openrouter.ai">
+<link rel="preconnect" href="https://text.pollinations.ai" crossorigin>
+<link rel="dns-prefetch" href="https://text.pollinations.ai">
 <title>智能AI助手</title>
 <script>
 /* 动态生成主屏图标与 manifest（添加到主屏幕时生效） */
@@ -427,6 +432,11 @@ html[data-theme="dark"] .mask{background:rgba(0,0,0,.6)}
 @keyframes recallOut{to{opacity:0;transform:translateY(-10px) scale(.97);filter:blur(3px)}}
 .recall-tag{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:12px;color:var(--fg3);background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:3px 12px;z-index:2;animation:recallIn .3s ease}
 @keyframes recallIn{from{opacity:0;transform:translate(-50%,-30%)}}
+/* v37 表格一键复制 */
+.tbl{position:relative;margin:0 0 12px}
+.tbl table{margin:0}
+.tbl-copy{position:absolute;top:-26px;right:0;background:none;border:1px solid var(--line);border-radius:6px;color:var(--fg3);font-size:11px;padding:2px 8px;cursor:pointer;transition:.15s}
+.tbl-copy:hover{color:var(--pri);border-color:var(--pri)}
 /* v36 超长 AI 回复折叠 */
 .md.collapsed{max-height:420px;overflow:hidden;position:relative}
 .md.collapsed::after{content:"";position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,var(--card));pointer-events:none}
@@ -920,7 +930,7 @@ function mdToHtml(src,hl){
   var lines=src.split('\n'),out=[],p=[],list=null,inTable=false;
   function flush(){if(p.length){out.push('<p>'+p.join(' ')+'</p>');p=[]}}
   function flushList(){if(list&&list.items.length)out.push('<'+list.tag+'><li>'+list.items.map(inline).join('</li><li>')+'</li></'+list.tag+'>');list=null}
-  function closeTable(){if(inTable){out.push('</table>');inTable=false}}
+  function closeTable(){if(inTable){out.push('</table></div>');inTable=false}}
   for(var i=0;i<lines.length;i++){
     var L=lines[i],bm=L.match(/^@@CB(\d+)@@$/);
     if(bm){flush();flushList();closeTable();
@@ -935,7 +945,7 @@ function mdToHtml(src,hl){
       var cells=L.trim().replace(/^\||\|$/g,'').split('|').map(function(c){return c.trim()});
       if(cells.every(function(c){return /^:?-+:?$/.test(c)})) continue;
       flush();flushList();
-      if(!inTable){out.push('<table>');inTable=true}
+      if(!inTable){out.push('<div class="tbl"><button class="tbl-copy">⧉ 复制表格</button><table>');inTable=true} /* v37 表格可复制 */
       out.push('<tr>'+cells.map(function(c){return '<td>'+inline(c)+'</td>'}).join('')+'</tr>');
       continue;
     } else { closeTable(); }
@@ -1137,6 +1147,7 @@ function renderMsg(m,idx){
     +'<div class="acts">'
     +'<button data-a="copy">⧉ 复制</button>'
     +(me?'':'<button data-a="tts">🔊 朗读</button>')
+    +(me?'':'<button data-a="quote">❝ 引用</button>')
     +(me?'':'<button data-a="fav">⭐ 收藏</button>')
     +(me?'<button data-a="edit">✎ 改写重发</button>':'<button data-a="regen">↻ 重新生成</button>')
     +retry
@@ -1149,6 +1160,13 @@ function renderMsg(m,idx){
       var el=b.closest('.msg');
       if(a==='copy'){cp(m.content);toast('已复制')}
       else if(a==='fav'){cfg.favs.unshift({ts:Date.now(),text:m.content,sid:activeId,sname:(s&&s.title)||''});persistCfg();toast('已收藏，可在侧边栏「⭐ 我的收藏」查看')}
+      else if(a==='quote'){ /* v37 引用到输入框 */
+        var q=(m.content||'').replace(/```[\s\S]*?```/g,'[代码]');
+        if(q.length>120)q=q.slice(0,120)+'…';
+        var ta=$('#ta');
+        ta.value=(ta.value?ta.value.replace(/\s+$/,'')+'\n\n':'')+'> '+q.replace(/\n/g,'\n> ')+'\n\n';
+        autoSize();saveDraft();ta.focus();toast('已引用到输入框');
+      }
       else if(a==='tts'){toggleTts(m.content,b)}
       else if(a==='del'){recallMsg(el,function(){s.msgs.splice(idx,1);persist();renderMsgs()},me)}
       else if(a==='edit'){recallMsg(el,function(){$('#ta').value=m.content;autoSize();saveDraft();s.msgs.splice(idx,1);persist();renderMsgs();$('#ta').focus()},true)}
@@ -1161,6 +1179,20 @@ function renderMsg(m,idx){
       if(!blocks[i])return;
       if(b.dataset.act==='copy'){cp(blocks[i].code);toast('代码已复制')}
       else download(blocks[i]);
+    };
+  });
+  /* v37 表格一键复制（TSV，可直接粘贴进表格软件） */
+  d.querySelectorAll('.tbl-copy').forEach(function(b){
+    b.onclick=function(){
+      var tbl=b.parentNode.querySelector('table');
+      if(!tbl)return;
+      var rows=[];
+      tbl.querySelectorAll('tr').forEach(function(tr){
+        var cells=[];
+        tr.querySelectorAll('th,td').forEach(function(c){cells.push(c.textContent.replace(/\s+/g,' ').trim())});
+        rows.push(cells.join('\t'));
+      });
+      if(rows.length){cp(rows.join('\n'));toast('表格已复制，可直接粘贴到表格软件')}
     };
   });
   /* 双击气泡快速复制全文 */
