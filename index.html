@@ -657,10 +657,11 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
     <div class="fld">
       <label>朗读引擎</label>
       <select id="ttsEngine">
-        <option value="kokoro">内置自然语音（默认，首次下载约90MB，离线可用）</option>
+        <option value="online">在线AI语音（默认，联网生成，无需下载）</option>
+        <option value="kokoro">内置自然语音（首次下载约90MB，离线可用）</option>
         <option value="sys">系统语音（即开即用）</option>
       </select>
-      <div class="tip" id="kokoroTip">内置自然语音为默认引擎，由 Kokoro 模型在本机浏览器生成，中英文音色都有，只读纯文字（代码、链接、表情会自动跳过）。</div>
+      <div class="tip" id="kokoroTip">在线AI语音为默认引擎，由云端神经网络生成，音色自然、即点即读，无需下载；内置自然语音由 Kokoro 模型在本机浏览器生成，下载后离线可用；系统语音由设备自带，最省流量。</div>
     </div>
     <div class="fld">
       <label>朗读声线</label>
@@ -911,6 +912,9 @@ function loadAccountData(){
   cfg.memOn=cfg.memOn!==false;
   cfg.favs=Array.isArray(cfg.favs)?cfg.favs:[]; /* v32 收藏 */
   cfg.fontSize=parseInt(cfg.fontSize)||16; /* v32 正文字号 */
+  /* v49 引擎迁移：旧默认 kokoro 在部分网络下模型下载失败，一次性切到在线AI语音 */
+  if(cfg.ttsEngine!=='online'&&cfg.ttsEngine!=='kokoro'&&cfg.ttsEngine!=='sys'){cfg.ttsEngine='online';cfg.ttsVoice='bd_std';save(ns(K.c),cfg)}
+  else if(cfg.ttsEngine==='kokoro'&&!cfg.v49Mig){cfg.ttsEngine='online';cfg.ttsVoice='bd_std';cfg.v49Mig=1;save(ns(K.c),cfg)}
   var _ca=parseInt(cfg.collapseAt); /* v38 折叠阈值：0=不折叠 */
   cfg.collapseAt=(_ca===0)?0:(_ca||3000);
   document.documentElement.style.setProperty('--msgfs',cfg.fontSize+'px');
@@ -1135,6 +1139,13 @@ var KOKORO_VOICES=[
   {id:'bm_george',name:'🎩 George · 男声优雅',en:true},
   {id:'bf_emma',name:'📖 Emma · 女声知性',en:true}
 ];
+/* v49 在线AI语音（云端神经网络生成，免下载） */
+var ONLINE_VOICES=[
+  {id:'bd_std',name:'👩 在线女声 · 自然清晰'},
+  {id:'bd_slow',name:'🧒 在线女声 · 舒缓'},
+  {id:'bd_fast',name:'🏃 在线女声 · 快节奏'}
+];
+var onlineAbort=false,onlineAudio=null;
 var kokoroTTS=null,kokoroLoading=false,kokoroAbort=false,kokoroAudio=null;
 /* v46 全局下载进度条 */
 function showProg(label,pct){
@@ -1162,9 +1173,9 @@ function pickVoice(p){
 }
 function renderVoiceList(){
   var el=$('#voiceList');if(!el)return;
-  var kokoro=cfg.ttsEngine!=='sys'; /* v46 默认内置自然语音 */
+  var eng=cfg.ttsEngine||'online'; /* v49 三引擎 */
   var html='';
-  if(kokoro){
+  if(eng==='kokoro'){
     html+='<div style="grid-column:1/-1;font-size:11.5px;color:var(--fg3);margin-top:2px">中文音色</div>';
     html+=KOKORO_VOICES.filter(function(p){return !p.en}).map(function(p){
       var on=(cfg.ttsVoice||'zf_xiaoxiao')===p.id;
@@ -1173,6 +1184,11 @@ function renderVoiceList(){
     html+='<div style="grid-column:1/-1;font-size:11.5px;color:var(--fg3);margin-top:6px">English 音色（读英文更地道）</div>';
     html+=KOKORO_VOICES.filter(function(p){return p.en}).map(function(p){
       var on=cfg.ttsVoice===p.id;
+      return '<button class="btn'+(on?' pri':'')+'" data-v="'+p.id+'" style="margin:0;font-size:12.5px;padding:7px 4px">'+p.name+'</button>';
+    }).join('');
+  }else if(eng==='online'){
+    html+=ONLINE_VOICES.map(function(p){
+      var on=(cfg.ttsVoice||'bd_std')===p.id;
       return '<button class="btn'+(on?' pri':'')+'" data-v="'+p.id+'" style="margin:0;font-size:12.5px;padding:7px 4px">'+p.name+'</button>';
     }).join('');
   }else{
@@ -1186,8 +1202,10 @@ function renderVoiceList(){
     b.onclick=function(){cfg.ttsVoice=b.dataset.v;persistCfg();renderVoiceList();toast('朗读声线：'+b.textContent.replace(/^[^\u4e00-\u9fa5A-Za-z]*/,''))};
   });
   var tip=$('#voiceTip');
-  if(tip)tip.textContent=kokoro
+  if(tip)tip.textContent=eng==='kokoro'
     ?'内置自然语音共 16 个音色：8 个中文（4 女 4 男）+ 8 个英文。首次朗读需下载模型（约 90MB），之后离线可用。'
+    :eng==='online'
+    ?'在线AI语音由云端神经网络生成，音色自然，即点即读、无需下载；三种节奏可选，朗读英文内容时自动切换英文发音。'
     :'四种声线任选：女声清亮、男声低沉。同一段回复点「🔊 朗读」就会用选中的声线念出来。';
 }
 function ttsPlain(md){
@@ -1218,6 +1236,7 @@ function chunkText(t,n){
 }
 function ttsStop(){
   kokoroStopPlay(); /* v45 两种引擎都要停 */
+  onlineStopPlay(); /* v49 在线语音也要停 */
   if(window.speechSynthesis){speechSynthesis.cancel()}
   if(ttsBtn){ttsBtn.textContent='🔊 朗读';ttsBtn=null}
 }
@@ -1245,6 +1264,70 @@ function sysSpeak(md,btn){
   ttsBtn=btn;btn.textContent='⏹ 停止';
   speechSynthesis.speak(u);
 }
+/* ===== v49 在线AI语音（云端神经网络，免下载） ===== */
+function onlineStopPlay(){
+  onlineAbort=true;
+  relWake();
+  if(onlineAudio){try{onlineAudio.pause()}catch(e){}onlineAudio=null}
+}
+function onlineUrl(text,voice){
+  var spd=3;
+  if(voice==='bd_slow')spd=2;else if(voice==='bd_fast')spd=5;
+  var r=cfg.ttsRate||1;
+  spd=Math.round(spd+(r-1)*3);
+  spd=Math.min(Math.max(spd,1),7);
+  var lan=/[a-zA-Z]/.test(text)&&text.replace(/[^a-zA-Z]/g,'').length>text.replace(/[^\u4e00-\u9fa5]/g,'').length?'en':'zh';
+  return 'https://fanyi.baidu.com/gettts?lan='+lan+'&text='+encodeURIComponent(text)+'&spd='+spd+'&source=web';
+}
+function onlineSpeak(md,btn){
+  var text=ttsPlain(md).slice(0,6000);
+  if(!text){toast('这段没有可朗读的文字');return}
+  var voice=ONLINE_VOICES.some(function(v){return v.id===cfg.ttsVoice})?cfg.ttsVoice:'bd_std';
+  var parts=chunkText(text,180);
+  ttsBtn=btn;btn.textContent='⏳ 生成中';
+  onlineAbort=false;
+  reqWake();
+  var idx=0,retriedOnce=false;
+  function makeAudio(seg,pre){
+    var a=new Audio(onlineUrl(seg,voice));
+    if(pre)a.preload='auto';
+    return a;
+  }
+  function next(){
+    if(onlineAbort){relWake();return}
+    if(idx>=parts.length){
+      relWake();
+      if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
+      return;
+    }
+    var nextIdx=idx+1;
+    var nextA=nextIdx<parts.length?makeAudio(parts[nextIdx],true):null;
+    var a=makeAudio(parts[idx],false);
+    onlineAudio=a;
+    btn.textContent='⏹ 停止';
+    a.onended=function(){if(onlineAudio===a)onlineAudio=null;idx=nextIdx;retriedOnce=false;next()};
+    a.onerror=function(){
+      if(onlineAudio===a)onlineAudio=null;
+      if(!retriedOnce&&!onlineAbort){ /* 偶发限流，等 1.5 秒重试一次 */
+        retriedOnce=true;
+        setTimeout(function(){if(!onlineAbort)next()},1500);
+      }else if(!onlineAbort){
+        relWake();
+        if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
+        toast('在线语音生成失败，请检查网络后重试');
+      }
+    };
+    var played=a.play();
+    if(played)played.catch(function(e){
+      if(e&&e.name==='NotAllowedError'){
+        relWake();
+        if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
+        toast('浏览器拦截了自动播放，请再点一次「朗读」按钮');
+      }else a.onerror();
+    });
+  }
+  next();
+}
 /* ===== v45 内置自然语音（Kokoro） ===== */
 function kokoroStopPlay(){
   kokoroAbort=true;
@@ -1257,13 +1340,29 @@ function loadKokoro(cb){
   kokoroLoading=true;
   var tip=$('#kokoroTip');
   toast('开始下载内置自然语音模型…');
-  var mod=document.createElement('script');
-  mod.type='module';
-  mod.textContent="import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1+esm').then(function(K){window.__KK=K;window.dispatchEvent(new Event('kk-ready'))}).catch(function(e){window.__KKERR=String(e&&e.message||e);window.dispatchEvent(new Event('kk-err'))});";
-  document.head.appendChild(mod);
+  /* v49 多 CDN 兜底：jsdelivr 主源，esm.sh / unpkg 备源 */
+  var CDNS=[
+    'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1+esm',
+    'https://esm.sh/kokoro-js@1.2.1',
+    'https://unpkg.com/kokoro-js@1.2.1/dist/kokoro.web.js'
+  ];
+  var cdnIdx=0;
+  /* v49 模型走国内可达镜像：拦截 huggingface.co 请求重写到 hf-mirror（打包版内部 env 无法从外部修改） */
+  if(!window.__hfRewrite){
+    window.__hfRewrite=true;
+    var _origFetch=window.fetch;
+    window.fetch=function(input,init){
+      try{
+        if(typeof input==='string'&&input.indexOf('https://huggingface.co/')===0)input=input.replace('https://huggingface.co/','https://hf-mirror.com/');
+        else if(input&&input.url&&input.url.indexOf('https://huggingface.co/')===0)input=new Request(input.url.replace('https://huggingface.co/','https://hf-mirror.com/'),input);
+      }catch(e){}
+      return _origFetch.call(this,input,init);
+    };
+  }
   window.addEventListener('kk-ready',function once(){
     window.removeEventListener('kk-ready',once);
     var K=window.__KK;
+    try{K.env.remoteHost='https://hf-mirror.com'}catch(e){}
     var dev=navigator.gpu?'webgpu':'wasm';
     function build(d){
       return K.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:d,progress_callback:function(p){
@@ -1278,14 +1377,27 @@ function loadKokoro(cb){
       if(dev==='webgpu')build('wasm').then(ok).catch(fail);
       else fail(new Error('load failed'));
     });
-    function fail(e){kokoroLoading=false;hideProg();if(tip)tip.textContent='';toast(isWx()?'当前微信内核较旧，语音加载失败，建议用系统浏览器打开':'内置语音加载失败：'+String(e&&e.message||e).slice(0,60));cb(false)}
+    function fail(e){kokoroLoading=false;hideProg();if(tip)tip.textContent='';toast('内置语音模型下载失败（约90MB），可换用「在线AI语音」或稍后再试');cb(false)}
   });
-  window.addEventListener('kk-err',function once(){
-    window.removeEventListener('kk-err',once);
+  window.addEventListener('kk-err',function onErr(){
+    window.removeEventListener('kk-err',onErr);
+    cdnIdx++;
+    if(cdnIdx<CDNS.length){ /* v49 换下一个源重试 */
+      window.addEventListener('kk-err',onErr);
+      tryImport(CDNS[cdnIdx]);
+      return;
+    }
     kokoroLoading=false;hideProg();
-    toast('内置语音引擎加载失败：'+String(window.__KKERR||'').slice(0,60));
+    toast('内置语音引擎加载失败，请检查网络；可换用「在线AI语音」');
     cb(false);
   });
+  function tryImport(src){
+    var mod=document.createElement('script');
+    mod.type='module';
+    mod.textContent="import('"+src+"').then(function(K){window.__KK=K;window.dispatchEvent(new Event('kk-ready'))}).catch(function(e){window.__KKERR=String(e&&e.message||e);window.dispatchEvent(new Event('kk-err'))});";
+    document.head.appendChild(mod);
+  }
+  tryImport(CDNS[0]);
 }
 function kokoroSpeak(md,btn){
   var text=ttsPlain(md).slice(0,6000);
@@ -1343,9 +1455,17 @@ function ensureKokoro(cb){
   loadKokoro(cb);
 }
 function speakText(md,btn){
-  if(cfg.ttsEngine!=='sys'){ /* v46 默认内置自然语音 */
+  var eng=cfg.ttsEngine||'online'; /* v49 三引擎 */
+  if(eng==='online'){
+    onlineSpeak(md,btn);
+    return;
+  }
+  if(eng==='kokoro'){
     if(kokoroTTS){kokoroSpeak(md,btn);return}
-    ensureKokoro(function(ok){if(ok)kokoroSpeak(md,btn);else sysSpeak(md,btn)});
+    ensureKokoro(function(ok){
+      if(ok)kokoroSpeak(md,btn);
+      else{toast('已改用在线AI语音');onlineSpeak(md,btn)} /* v49 失败降级到在线语音 */
+    });
     return;
   }
   sysSpeak(md,btn);
@@ -2193,7 +2313,7 @@ function openSet(){
   $('#memOn').checked=cfg.memOn!==false;
   $('#showModel').checked=!!cfg.showModel;
   $('#ttsAuto').checked=!!cfg.ttsAuto;
-  $('#ttsEngine').value=cfg.ttsEngine==='sys'?'sys':'kokoro'; /* v46 默认内置自然语音 */
+  $('#ttsEngine').value=['online','kokoro','sys'].indexOf(cfg.ttsEngine)>=0?cfg.ttsEngine:'online'; /* v49 三引擎 */
   $('#ttsRate').value=cfg.ttsRate||1;
   $('#ttsRateV').textContent=(cfg.ttsRate||1).toFixed(1);
   $('#fontSz').value=cfg.fontSize||16;
@@ -2283,11 +2403,13 @@ $('#sessSearch').addEventListener('input',function(){clearTimeout(_ssT);_ssT=set
 $('#sessSearch').addEventListener('keydown',function(e){if(e.key==='Escape'){this.value='';renderSessions();this.blur()}});
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=function(){if($('#setMask').classList.contains('on'))renderVoiceList()};
 $('#ttsRate').addEventListener('input',function(){$('#ttsRateV').textContent=parseFloat(this.value).toFixed(1)});
-$('#ttsEngine').onchange=function(){ /* v46 切换朗读引擎，声线列表跟随刷新 */
+$('#ttsEngine').onchange=function(){ /* v49 切换朗读引擎，声线列表跟随刷新 */
   cfg.ttsEngine=this.value;
   var inKokoro=KOKORO_VOICES.some(function(v){return v.id===cfg.ttsVoice});
-  if(cfg.ttsEngine!=='sys'&&!inKokoro)cfg.ttsVoice='zf_xiaoxiao';
-  if(cfg.ttsEngine==='sys'&&inKokoro)cfg.ttsVoice='f1';
+  var inOnline=ONLINE_VOICES.some(function(v){return v.id===cfg.ttsVoice});
+  if(cfg.ttsEngine==='kokoro'&&!inKokoro)cfg.ttsVoice='zf_xiaoxiao';
+  if(cfg.ttsEngine==='online'&&!inOnline)cfg.ttsVoice='bd_std';
+  if(cfg.ttsEngine==='sys'&&inKokoro||cfg.ttsEngine==='sys'&&inOnline)cfg.ttsVoice='f1';
   persistCfg();renderVoiceList();
 };
 $('#fontSz').addEventListener('input',function(){var v=parseInt(this.value)||16;$('#fontSzV').textContent=v;document.documentElement.style.setProperty('--msgfs',v+'px')});
@@ -2562,7 +2684,7 @@ $('#btnSaveSet').onclick=function(){
   cfg.memOn=$('#memOn').checked;
   cfg.showModel=$('#showModel').checked;
   cfg.ttsAuto=$('#ttsAuto').checked;
-  cfg.ttsEngine=$('#ttsEngine').value==='sys'?'sys':'kokoro'; /* v46 默认内置自然语音 */
+  cfg.ttsEngine=$('#ttsEngine').value; /* v49 三引擎原样保存 */
   cfg.ttsRate=parseFloat($('#ttsRate').value)||1;
   cfg.fontSize=parseInt($('#fontSz').value)||16;
   var _ca=parseInt($('#collapseAt').value); /* v38 折叠阈值 */
