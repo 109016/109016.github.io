@@ -513,15 +513,7 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
         <button id="btnSwitch" title="切换 / 新建账号">⇄</button>
       </div>
       <button class="sf-btn" id="btnSet">⚙️ 设置</button>
-      <button class="sf-btn" id="btnExport">📤 导出当前对话</button>
-      <button class="sf-btn" id="btnBackup">💾 备份全部对话</button>
-      <button class="sf-btn" id="btnRestore">📥 恢复备份</button>
-      <button class="sf-btn" id="btnMem">🧠 跨对话记忆</button>
-      <button class="sf-btn" id="btnFavs">⭐ 我的收藏</button>
-      <button class="sf-btn" id="btnUsers" style="display:none">👥 账号管理</button>
-      <button class="sf-btn" id="btnLab" style="display:none">🧪 测试台</button>
-      <button class="sf-btn" id="btnClear">🗑️ 清空当前账号数据</button>
-      <button class="sf-btn" id="btnLaw" style="font-size:12px">📜 隐私政策 · 免责声明</button>
+      <!-- v48 侧边栏功能已整合进设置面板的「数据与更多」 -->
     </div>
   </aside>
 
@@ -674,6 +666,25 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
       <label>朗读声线</label>
       <div id="voiceList" style="display:grid;grid-template-columns:1fr 1fr;gap:6px"></div>
       <div class="tip" id="voiceTip">四种声线任选：女声清亮、男声低沉。同一段回复点「🔊 朗读」就会用选中的声线念出来。</div>
+    </div>
+    <div class="fld">
+      <label>数据与更多</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <button class="btn" id="btnExport" style="margin:0;font-size:12.5px;padding:7px 4px">📤 导出当前对话</button>
+        <button class="btn" id="btnBackup" style="margin:0;font-size:12.5px;padding:7px 4px">💾 备份全部对话</button>
+        <button class="btn" id="btnRestore" style="margin:0;font-size:12.5px;padding:7px 4px">📥 恢复备份</button>
+        <button class="btn" id="btnFavs" style="margin:0;font-size:12.5px;padding:7px 4px">⭐ 我的收藏</button>
+        <button class="btn" id="btnMem" style="margin:0;font-size:12.5px;padding:7px 4px">🧠 跨对话记忆</button>
+        <button class="btn" id="btnClear" style="margin:0;font-size:12.5px;padding:7px 4px">🗑️ 清空当前账号数据</button>
+        <button class="btn" id="btnUsers" style="margin:0;font-size:12.5px;padding:7px 4px;display:none">👥 账号管理</button>
+        <button class="btn" id="btnLab" style="margin:0;font-size:12.5px;padding:7px 4px;display:none">🧪 测试台</button>
+        <button class="btn" id="btnLaw" style="margin:0;font-size:12.5px;padding:7px 4px;grid-column:1/-1">📜 隐私政策 · 免责声明</button>
+      </div>
+      <div id="setDlBox" style="display:none;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px">
+        <div style="font-size:12.5px" id="setDlName">准备中…</div>
+        <div style="height:6px;border-radius:3px;background:color-mix(in srgb,var(--fg) 12%,transparent);margin-top:7px;overflow:hidden"><i id="setDlBar" style="display:block;height:100%;width:0;border-radius:3px;background:var(--ok,#4ade80);transition:width .15s"></i></div>
+        <div style="font-size:11.5px;color:var(--fg3);margin-top:5px">正在生成文件，关闭设置将自动取消下载</div>
+      </div>
     </div>
     <div class="btns">
       <button class="btn" id="btnCloseSet">取消</button>
@@ -1062,6 +1073,38 @@ function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('on');cl
 /* v47 微信内置浏览器适配 */
 function isWx(){return /MicroMessenger/i.test(navigator.userAgent)}
 function dlHint(){if(isWx())setTimeout(function(){toast('微信内可能无法直接下载，若没反应请点右上角···用浏览器打开')},2000)}
+/* v48 设置内下载：分步生成文件，实时显示进度；关闭设置即取消 */
+var setDlBusy=false,setDlCancel=false;
+function showSetDl(name,pct){
+  var box=$('#setDlBox');if(!box)return;
+  box.style.display='';
+  $('#setDlName').textContent=name;
+  $('#setDlBar').style.width=Math.max(0,Math.min(100,pct||0))+'%';
+}
+function hideSetDl(){var box=$('#setDlBox');if(box)box.style.display='none'}
+function runSetDownload(name,chunkFns,onDone){
+  if(setDlBusy){toast('已有下载在进行中');return}
+  setDlBusy=true;setDlCancel=false;
+  showSetDl(name,0);
+  var out=[],i=0;
+  function step(){
+    if(setDlCancel){setDlBusy=false;hideSetDl();return} /* closeSet 已提示取消 */
+    if(i>=chunkFns.length){
+      setDlBusy=false;hideSetDl();
+      onDone(out);
+      return;
+    }
+    out.push(chunkFns[i++]());
+    showSetDl(name,Math.round(i/chunkFns.length*100));
+    setTimeout(step,80);
+  }
+  setTimeout(step,120);
+}
+function triggerDownload(blob,name){
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},1500);
+  dlHint();
+}
 
 /* ===== 语音朗读（浏览器自带 TTS，免费） ===== */
 var ttsBtn=null;
@@ -2164,7 +2207,12 @@ function openSet(){
   if(probeTimer)clearInterval(probeTimer);
   probeTimer=setInterval(probeAll,30000);
 }
-function closeSet(){if(probeTimer){clearInterval(probeTimer);probeTimer=null}$('#setMask').classList.remove('on')}
+function closeSet(){
+  if(setDlBusy){ /* v48 下载中退出设置 = 自动取消下载 */
+    setDlCancel=true;setDlBusy=false;hideSetDl();
+    toast('已取消下载');
+  }
+  if(probeTimer){clearInterval(probeTimer);probeTimer=null}$('#setMask').classList.remove('on')}
 
 function openUser(){
   $('#userName').value=currentUser==='访客'?'':currentUser;
@@ -2250,13 +2298,16 @@ $('#btnTheme').onclick=toggleTheme;
 
 $('#btnExport').onclick=function(){
   var s=getActive();if(!s)return;
-  var md='# '+s.title+'\n\n'+s.msgs.map(function(m){
-    return '### '+(m.role==='user'?'你':'AI')+'\n\n'+m.content;
-  }).join('\n\n---\n\n');
-  var a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown;charset=utf-8'}));
-  a.download=(s.title||'对话').replace(/[\\/:*?"<>|]/g,'_')+'.md';
-  document.body.appendChild(a);a.click();a.remove();dlHint();toast('已导出 Markdown');closeSide();
+  if(!s.msgs.length){toast('当前对话还没有内容');return}
+  /* v48 设置内下载：逐条消息分步生成，实时显示进度 */
+  var chunks=s.msgs.map(function(m){
+    return function(){return '### '+(m.role==='user'?'你':'AI')+'\n\n'+m.content};
+  });
+  runSetDownload('📤 导出当前对话 · '+s.title, chunks, function(out){
+    var md='# '+s.title+'\n\n'+out.join('\n\n---\n\n');
+    triggerDownload(new Blob([md],{type:'text/markdown;charset=utf-8'}),(s.title||'对话').replace(/[\\/:*?"<>|]/g,'_')+'.md');
+    toast('已导出 Markdown');
+  });
 };
 $('#btnClear').onclick=function(){
   var v=prompt('危险操作：将删除当前账号「'+currentUser+'」的全部对话与设置。\n请输入 DELETE 确认：');
@@ -2265,19 +2316,21 @@ $('#btnClear').onclick=function(){
   localStorage.removeItem(ns(K.c));localStorage.removeItem(ns(K.u));
   localStorage.removeItem(ns(K.m));
   loadAccountData();ensureActive();renderAll();updateUsageUI();
-  toast('已清空当前账号数据');closeSide();
+  toast('已清空当前账号数据');closeSet(); /* v48 从设置打开 */
 };
 
 /* ===== 备份 / 恢复（当前账号全部对话） ===== */
 $('#btnBackup').onclick=function(){
-  var data={ver:1,app:'aihelper',user:currentUser,exportedAt:new Date().toISOString(),
-    sessions:sessions,activeId:activeId,mem:load(ns(K.m),null)};
-  var a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
-  a.download='智能AI助手备份-'+currentUser+'-'+new Date().toISOString().slice(0,10)+'.json';
-  document.body.appendChild(a);a.click();a.remove();
-  dlHint(); /* v47 微信内下载可能受限 */
-  toast('备份已下载（'+sessions.length+' 条对话）');closeSide();
+  /* v48 设置内下载：分步收集数据并序列化，实时显示进度 */
+  var data=null;
+  runSetDownload('💾 备份全部对话 · '+currentUser, [
+    function(){return sessions.length},
+    function(){return load(ns(K.m),null)},
+    function(){return JSON.stringify({ver:1,app:'aihelper',user:currentUser,exportedAt:new Date().toISOString(),sessions:sessions,activeId:activeId,mem:load(ns(K.m),null)})}
+  ], function(out){
+    triggerDownload(new Blob([out[2]||'{}'],{type:'application/json'}),'智能AI助手备份-'+currentUser+'-'+new Date().toISOString().slice(0,10)+'.json');
+    toast('备份已下载（'+sessions.length+' 条对话）');
+  });
 };
 $('#btnRestore').onclick=function(){$('#restoreInput').click()};
 $('#restoreInput').onchange=function(){
@@ -2323,7 +2376,7 @@ function openMem(){
   }
   $('#memMask').classList.add('on');closeSide();
 }
-$('#btnMem').onclick=openMem;
+$('#btnMem').onclick=function(){closeSet();openMem()}; /* v48 从设置打开 */
 $('#btnCloseMem').onclick=function(){$('#memMask').classList.remove('on')};
 $('#memMask').onclick=function(e){if(e.target===$('#memMask'))$('#memMask').classList.remove('on')};
 $('#btnClearMem').onclick=function(){
@@ -2371,7 +2424,7 @@ function openFavs(){
   }
   $('#favMask').classList.add('on');closeSide();
 }
-$('#btnFavs').onclick=openFavs;
+$('#btnFavs').onclick=function(){closeSet();openFavs()}; /* v48 从设置打开 */
 $('#btnCloseFavs').onclick=function(){$('#favMask').classList.remove('on')};
 $('#favMask').onclick=function(e){if(e.target===$('#favMask'))$('#favMask').classList.remove('on')};
 $('#btnExportFavs').onclick=function(){ /* v34 导出收藏为 Markdown */
@@ -2431,7 +2484,7 @@ function openUsers(){
   });
   $('#usersMask').classList.add('on');closeSide();
 }
-$('#btnUsers').onclick=openUsers;
+$('#btnUsers').onclick=function(){closeSet();openUsers()}; /* v48 从设置打开 */
 
 /* ===== 测试台（管理员） ===== */
 function openLab(){
@@ -2442,7 +2495,7 @@ function openLab(){
   $('#labStorage').textContent='约 '+(total/1024).toFixed(1)+' KB（全部账号合计，图片占大头）';
   $('#labMask').classList.add('on');closeSide();
 }
-$('#btnLab').onclick=openLab;
+$('#btnLab').onclick=function(){closeSet();openLab()}; /* v48 从设置打开 */
 $('#labClose').onclick=function(){$('#labMask').classList.remove('on')};
 $('#labMask').onclick=function(e){if(e.target===$('#labMask'))$('#labMask').classList.remove('on')};
 $('#labSave').onclick=function(){
@@ -2487,7 +2540,7 @@ $('#btnCloseUsers').onclick=function(){$('#usersMask').classList.remove('on')};
 $('#usersMask').onclick=function(e){if(e.target===$('#usersMask'))$('#usersMask').classList.remove('on')};
 
 /* 隐私政策与免责声明 */
-$('#btnLaw').onclick=function(){$('#lawMask').classList.add('on');closeSide()};
+$('#btnLaw').onclick=function(){$('#lawMask').classList.add('on');closeSet()}; /* v48 从设置打开 */
 $('#btnCloseLaw').onclick=function(){$('#lawMask').classList.remove('on')};
 $('#lawMask').onclick=function(e){if(e.target===$('#lawMask'))$('#lawMask').classList.remove('on')};
 $('#btnCloseSet').onclick=closeSet;
