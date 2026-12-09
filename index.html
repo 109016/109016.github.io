@@ -722,7 +722,7 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
         <div style="font-size:11.5px;color:var(--fg3);margin-top:5px">正在生成文件，关闭设置将自动取消下载</div>
       </div>
     </div>
-    <div style="text-align:center;color:var(--fg3);font-size:11.5px;margin-top:12px">智能AI助手 <b style="color:var(--fg2)">v201</b></div>
+    <div style="text-align:center;color:var(--fg3);font-size:11.5px;margin-top:12px">智能AI助手 <b style="color:var(--fg2)">v202</b></div>
     <div class="btns">
       <button class="btn" id="btnCloseSet">取消</button>
       <button class="btn pri" id="btnSaveSet">保存</button>
@@ -1810,25 +1810,77 @@ function setBusy(b){
   chatEl.classList.toggle('streaming',b);
 }
 
-function buildHistory(s){
+function buildHistory(s,compact){
+  /* v51：遇到 413 时用最小上下文重试一次（只保留本轮问题） */
+  if(compact){
+    var cmsgs=s.msgs.slice(0,-1).filter(function(m){return m.content});
+    var last=null;
+    for(var li2=cmsgs.length-1;li2>=0;li2--){if(cmsgs[li2].role==='user'){last=cmsgs[li2];break}}
+    var ctext=last?String(last.content):'';
+    if(ctext.length>4000){
+      ctext=ctext.slice(0,2000)+'\n…（中间内容过长已省略）…\n'+ctext.slice(-2000);
+    }
+    return [{role:'system',content:'你是由（许林科技）重制研发的云鲸AI大模型。'},{role:'user',content:ctext||'你好'}];
+  }
+  /* v51：免费接口（Pollinations Classic）单次上限 16000 字符，这里按总预算从严控制 */
+  var MAX_TOTAL=12000;
+  var used=0;
   var history=[];
-  history.push({role:'system',content:'你是由（许林科技）重制研发的云鲸AI大模型。'});
-  if(cfg.sys) history.push({role:'system',content:cfg.sys});
+  var sysText='你是由（许林科技）重制研发的云鲸AI大模型。';
+  history.push({role:'system',content:sysText});used+=sysText.length+20;
+  if(cfg.sys){
+    var sp=String(cfg.sys);
+    var room=MAX_TOTAL-used-3000; /* 至少给本轮对话留 3000 字符 */
+    if(room>0){
+      sp=sp.slice(0,Math.min(1500,room));
+      history.push({role:'system',content:sp});used+=sp.length+20;
+    }
+  }
   if(cfg.memOn===false) return history;
   var recap=memRecap(s.id);
-  if(recap) history.push({role:'system',content:'以下是这个用户在以往对话中与你聊过的内容（仅供你衔接上下文，不要主动提及）：\n'+recap});
-  var msgs=s.msgs.slice(0,-1).filter(function(m){return m.content});
-  /* v50：只带最近 16 条 / 约 9000 字上下文——手机发请求更快，也避免超出模型上下文 */
-  var MAX_MSGS=16,MAX_CHARS=9000,cut=0,totalChars=0;
-  for(var ci=msgs.length-1;ci>=0;ci--)totalChars+=String(msgs[ci].content).length;
-  while(msgs.length-cut>1&&(msgs.length-cut>MAX_MSGS||totalChars>MAX_CHARS)){
-    if(msgs[cut].img)break; /* 带图消息不裁剪 */
-    totalChars-=String(msgs[cut].content).length;cut++;
+  if(recap){
+    var prefix='以下是这个用户在以往对话中与你聊过的内容（仅供你衔接上下文，不要主动提及）：\n';
+    var room2=MAX_TOTAL-used-3000; /* 仍给本轮对话留足空间 */
+    if(room2>200){
+      var take=Math.min(recap.length,room2,1600);
+      history.push({role:'system',content:prefix+recap.slice(-take)});
+      used+=prefix.length+take+20;
+    }
   }
-  while(cut<msgs.length&&msgs[cut].role!=='user')cut++; /* 从用户消息开始，避免半截对话 */
-  if(cut>0&&cut<msgs.length)msgs=msgs.slice(cut);
+  var msgs=s.msgs.slice(0,-1).filter(function(m){return m.content});
+  /* v51：只有本轮用户消息带图时才上传图片；旧图片不重复发送，避免提示词瞬间超限 */
+  var curUser=null;
+  for(var ui=msgs.length-1;ui>=0;ui--){if(msgs[ui].role==='user'){curUser=msgs[ui];break}}
+  var sendImg=!!(curUser&&curUser.img);
+  var MAX_MSGS=16;
+  var convBudget=MAX_TOTAL-used-400; /* 预留每条消息的 JSON 结构开销 */
+  var picked=[],convUsed=0;
+  for(var i=msgs.length-1;i>=0&&picked.length<MAX_MSGS;i--){
+    var m=msgs[i];
+    var text=String(m.content);
+    var cost=text.length+20+((m===curUser&&sendImg)?200:0);
+    if(convUsed+cost>convBudget){
+      if(!picked.length){
+        /* 单条消息就超预算：保留开头和结尾，中间省略 */
+        var keep=Math.max(200,convBudget-60);
+        if(text.length>keep){
+          var half=Math.floor(keep/2);
+          m={role:m.role,content:text.slice(0,half)+'\n…（中间内容过长已省略）…\n'+text.slice(-half),img:m.img,ts:m.ts};
+        }
+        picked.unshift(m);
+      }
+      break;
+    }
+    picked.unshift(m);convUsed+=cost;
+  }
+  msgs=picked;
+  /* 只给本轮用户图片附加 image_url，历史图片一律以文字略过 */
   var lastImg=-1;
-  for(var li=msgs.length-1;li>=0;li--){if(msgs[li].img){lastImg=li;break}}
+  if(sendImg){
+    for(var li=msgs.length-1;li>=0;li--){
+      if(msgs[li].role==='user'){if(msgs[li].img)lastImg=li;break}
+    }
+  }
   var arr=msgs.map(function(m,i){
     if(i===lastImg){
       return {role:m.role,content:[{type:'text',text:m.content},{type:'image_url',image_url:{url:m.img}}]};
@@ -1838,7 +1890,7 @@ function buildHistory(s){
   return history.concat(arr);
 }
 
-function streamAssistant(s,src){
+function streamAssistant(s,src,compact){
   /* src：备用请求源（免费模型全挂时的兜底），不传则用当前配置 */
   var hasImg=false;
   for(var hi=s.msgs.length-2;hi>=0;hi--){if(s.msgs[hi].role==='user'){hasImg=!!s.msgs[hi].img;break}}
@@ -1868,7 +1920,7 @@ function streamAssistant(s,src){
   scrollBottom();
 
   var key=reqKey;
-  var history=buildHistory(s);
+  var history=buildHistory(s,compact);
   var qText='';
   for(var qi=s.msgs.length-2;qi>=0;qi--){if(s.msgs[qi].role==='user'){qText=s.msgs[qi].content;break}}
 
@@ -2101,7 +2153,14 @@ function streamAssistant(s,src){
       return;
     }
     var msg=String(err.message||err);
-    var canSwitch=!src&&cfg.base===BUILTIN_BASE&&(cfg.model===BUILTIN_MODEL||cfg.model===AUTO_MODEL);
+    var is413=/413|PAYLOAD_TOO_LARGE|Prompt too long/i.test(msg);
+    /* v51：提示词超限时先用最小上下文自动重试一次，不再逐个切换模型白等 */
+    if(is413&&!compact&&!hasImg){
+      s.msgs.pop();persist();d.remove();
+      streamAssistant(s,src,true);
+      return;
+    }
+    var canSwitch=!is413&&!src&&cfg.base===BUILTIN_BASE&&(cfg.model===BUILTIN_MODEL||cfg.model===AUTO_MODEL);
     if(canSwitch&&fbIdx<(hasImg?VISION_MODELS.length:FALLBACK_MODELS.length) && /HTTP 4\d\d|HTTP 5\d\d|Failed to fetch/i.test(msg)){
       fbIdx++;
       s.msgs.pop();persist();
@@ -2117,7 +2176,11 @@ function streamAssistant(s,src){
       return;
     }
     var friendly='';
-    if(/free-models-per-day|Rate limit/i.test(msg)){
+    if(is413){
+      friendly=hasImg
+        ?'> ⚠️ **图片太大，接口拒绝了请求**\n>\n> 请换一张更小的图片，或新建对话后再试。\n'
+        :'> ⚠️ **对话内容太长了**\n>\n> 免费接口单次最多约 16000 字符，已自动精简上下文。点「重试」即可继续；如果仍失败，请新建对话。\n';
+    }else if(/free-models-per-day|Rate limit/i.test(msg)){
       friendly='> ⚠️ **今天的免费额度用完了**\n>\n> 内置免费 Key 每天约 50 条，明天自动恢复；也可以在设置里填自己的 OpenRouter Key 继续用。\n';
     }else if(/unavailable for free|HTTP 404/i.test(msg)){
       friendly='> ⚠️ **这个免费模型已下架**\n>\n> 到设置 → 模型列表里换一个绿点的模型。\n';
