@@ -722,7 +722,7 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
         <div style="font-size:11.5px;color:var(--fg3);margin-top:5px">正在生成文件，关闭设置将自动取消下载</div>
       </div>
     </div>
-    <div style="text-align:center;color:var(--fg3);font-size:11.5px;margin-top:12px">智能AI助手 <b style="color:var(--fg2)">v202</b></div>
+    <div style="text-align:center;color:var(--fg3);font-size:11.5px;margin-top:12px">智能AI助手 <b style="color:var(--fg2)">v203</b></div>
     <div class="btns">
       <button class="btn" id="btnCloseSet">取消</button>
       <button class="btn pri" id="btnSaveSet">保存</button>
@@ -1151,6 +1151,7 @@ function triggerDownload(blob,name){
 
 /* ===== 语音朗读（浏览器自带 TTS，免费） ===== */
 var ttsBtn=null;
+var ttsSeq=0; /* v52：系统朗读代次，避免取消旧语音时误伤新朗读 */
 var VOICE_PRESETS=[
   {id:'f1',name:'👧 女声 · 清亮',pitch:1.15,rate:1.0,female:true},
   {id:'f2',name:'👩 女声 · 温柔',pitch:1.3,rate:0.92,female:true},
@@ -1244,7 +1245,7 @@ function renderVoiceList(){
   if(tip)tip.textContent=eng==='kokoro'
     ?'内置自然语音共 16 个音色：8 个中文（4 女 4 男）+ 8 个英文。首次朗读需下载模型（约 90MB），之后离线可用。'
     :eng==='online'
-    ?'在线AI语音由云端神经网络生成，音色自然，即点即读、无需下载；三种节奏可选，朗读英文内容时自动切换英文发音。'
+    ?'在线AI语音由云端神经网络生成，音色自然，即点即读、无需下载；三种节奏可选，朗读英文内容时自动切换英文发音。网络异常或被浏览器拦截时会自动改用系统语音。'
     :'四种声线任选：女声清亮、男声低沉。同一段回复点「🔊 朗读」就会用选中的声线念出来。';
 }
 function ttsPlain(md){
@@ -1274,10 +1275,11 @@ function chunkText(t,n){
   return out;
 }
 function ttsStop(){
+  var b=ttsBtn;ttsBtn=null;ttsSeq++; /* v52：先复位按钮，取消语音时不再误报失败 */
   kokoroStopPlay(); /* v45 两种引擎都要停 */
   onlineStopPlay(); /* v49 在线语音也要停 */
-  if(window.speechSynthesis){speechSynthesis.cancel()}
-  if(ttsBtn){ttsBtn.textContent='🔊 朗读';ttsBtn=null}
+  if(window.speechSynthesis){try{speechSynthesis.cancel()}catch(e){}}
+  if(b)b.textContent='🔊 朗读';
 }
 function toggleTts(md,btn){
   if(cfg.ttsEngine!=='sys'){ /* v46 默认内置自然语音 */
@@ -1291,18 +1293,38 @@ function toggleTts(md,btn){
   ttsStop();
   speakText(md,btn);
 }
-function sysSpeak(md,btn){
+/* v52：系统语音兜底——在线语音失败时也能继续朗读 */
+function sysSpeakPlain(text,btn){
+  if(!window.speechSynthesis){toast('这个浏览器不支持系统朗读');return}
+  text=String(text||'').slice(0,6000);
+  if(!text){toast('这段没有可朗读的文字');return}
   var p=VOICE_PRESETS.filter(function(v){return v.id===(cfg.ttsVoice||'f1')})[0]||VOICE_PRESETS[0];
-  var u=new SpeechSynthesisUtterance(ttsPlain(md).slice(0,6000));
-  u.lang='zh-CN';
+  var u=new SpeechSynthesisUtterance(text);
+  var en=/[a-zA-Z]/.test(text)&&text.replace(/[^a-zA-Z]/g,'').length>text.replace(/[^\u4e00-\u9fa5]/g,'').length;
+  u.lang=en?'en-US':'zh-CN';
   var sysV=pickVoice(p);
-  if(sysV){u.voice=sysV;u.pitch=1;u.rate=p.rate*(cfg.ttsRate||1)}
-  else{u.pitch=p.pitch;u.rate=p.rate*(cfg.ttsRate||1)}
-  u.onend=function(){if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}};
-  u.onerror=function(){if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null;toast('当前设备没有可用的语音，换个浏览器试试')}};
+  if(sysV){u.voice=sysV;u.pitch=1}
+  else u.pitch=p.pitch;
+  u.rate=p.rate*(cfg.ttsRate||1);
+  var my=++ttsSeq;
+  u.onend=function(){
+    if(my!==ttsSeq)return;
+    if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
+  };
+  u.onerror=function(e){
+    if(my!==ttsSeq||ttsBtn!==btn)return;
+    btn.textContent='🔊 朗读';ttsBtn=null;
+    if(e&&e.error==='not-allowed')toast('浏览器拦截了自动朗读，请点「🔊 朗读」按钮')
+    else toast('系统朗读失败，请换个浏览器再试');
+  };
   ttsBtn=btn;btn.textContent='⏹ 停止';
-  speechSynthesis.speak(u);
+  try{speechSynthesis.cancel()}catch(e){}
+  setTimeout(function(){
+    if(my!==ttsSeq||ttsBtn!==btn)return;
+    try{speechSynthesis.speak(u)}catch(e){}
+  },40);
 }
+function sysSpeak(md,btn){sysSpeakPlain(ttsPlain(md),btn)}
 /* ===== v49 在线AI语音（云端神经网络，免下载） ===== */
 function onlineStopPlay(){
   onlineAbort=true;
@@ -1322,47 +1344,62 @@ function onlineSpeak(md,btn){
   var text=ttsPlain(md).slice(0,6000);
   if(!text){toast('这段没有可朗读的文字');return}
   var voice=ONLINE_VOICES.some(function(v){return v.id===cfg.ttsVoice})?cfg.ttsVoice:'bd_std';
-  var parts=chunkText(text,180);
+  var parts=chunkText(text,150); /* v52：缩短单段，避免长 URL 被接口拒绝 */
   ttsBtn=btn;btn.textContent='⏳ 生成中';
   onlineAbort=false;
   reqWake();
-  var idx=0,retriedOnce=false;
-  function makeAudio(seg,pre){
-    var a=new Audio(onlineUrl(seg,voice));
-    if(pre)a.preload='auto';
-    return a;
+  var idx=0,retriedOnce=false,fellBack=false;
+  /* v52：在线语音任何环节失败，都自动切到系统语音，保证一定能读出来 */
+  function fallbackSys(reason){
+    if(fellBack||onlineAbort)return;
+    fellBack=true;onlineAbort=true;
+    if(onlineAudio){try{onlineAudio.pause()}catch(e){}onlineAudio=null}
+    relWake();
+    var rest=parts.slice(idx).join(' ');
+    if(!rest)rest=text;
+    toast(reason||'在线语音不可用，已切换为系统朗读');
+    sysSpeakPlain(rest,btn);
   }
   function next(){
-    if(onlineAbort){relWake();return}
+    if(onlineAbort)return;
     if(idx>=parts.length){
       relWake();
       if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
       return;
     }
-    var nextIdx=idx+1;
-    var nextA=nextIdx<parts.length?makeAudio(parts[nextIdx],true):null;
-    var a=makeAudio(parts[idx],false);
+    var a=new Audio(onlineUrl(parts[idx],voice));
     onlineAudio=a;
     btn.textContent='⏹ 停止';
-    a.onended=function(){if(onlineAudio===a)onlineAudio=null;idx=nextIdx;retriedOnce=false;next()};
+    var started=false;
+    var watch=setTimeout(function(){
+      if(!started)fallbackSys('在线语音加载超时，已切换为系统朗读');
+    },8000);
+    a.addEventListener('playing',function(){started=true;clearTimeout(watch)});
+    a.onended=function(){
+      clearTimeout(watch);
+      if(onlineAudio===a)onlineAudio=null;
+      idx++;retriedOnce=false;
+      next();
+    };
     a.onerror=function(){
+      clearTimeout(watch);
       if(onlineAudio===a)onlineAudio=null;
       if(!retriedOnce&&!onlineAbort){ /* 偶发限流，等 1.5 秒重试一次 */
         retriedOnce=true;
         setTimeout(function(){if(!onlineAbort)next()},1500);
       }else if(!onlineAbort){
-        relWake();
-        if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
-        toast('在线语音生成失败，请检查网络后重试');
+        fallbackSys('在线语音不可用，已切换为系统朗读');
       }
     };
-    var played=a.play();
-    if(played)played.catch(function(e){
-      if(e&&e.name==='NotAllowedError'){
-        relWake();
-        if(ttsBtn===btn){btn.textContent='🔊 朗读';ttsBtn=null}
-        toast('浏览器拦截了自动播放，请再点一次「朗读」按钮');
-      }else a.onerror();
+    var played=null;
+    try{played=a.play()}catch(e){fallbackSys('在线语音播放失败，已切换为系统朗读');return}
+    if(played&&played.catch)played.catch(function(e){
+      clearTimeout(watch);
+      if(onlineAudio===a)onlineAudio=null;
+      if(onlineAbort)return;
+      fallbackSys(e&&e.name==='NotAllowedError'
+        ?'自动播放被拦截，已切换为系统朗读'
+        :'在线语音播放失败，已切换为系统朗读');
     });
   }
   next();
@@ -1494,6 +1531,7 @@ function ensureKokoro(cb){
   loadKokoro(cb);
 }
 function speakText(md,btn){
+  ttsStop(); /* v52：开始新的朗读前，先停掉可能还在播放的旧语音 */
   var eng=cfg.ttsEngine||'online'; /* v49 三引擎 */
   if(eng==='online'){
     onlineSpeak(md,btn);
@@ -1960,7 +1998,10 @@ function streamAssistant(s,src,compact){
     renderMsgs();
     if(_keepScroll){chatEl.scrollTop=_prevTop;updateBottomBtn()}
     if(cfg.ttsAuto && !err && final && final.length>1 && !ai.error){
-      var ab=chatEl.querySelector('.msg.ai:last-child [data-a="tts"]');
+      /* v52：显式取最后一条 AI 消息里的朗读按钮，避免选择器失效 */
+      var aiEls=chatEl.querySelectorAll('.msg.ai');
+      var lastAi=aiEls[aiEls.length-1];
+      var ab=lastAi?lastAi.querySelector('[data-a="tts"]'):null;
       if(ab) speakText(final,ab);
     }
   }
