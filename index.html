@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#0b1020">
 <meta name="color-scheme" content="dark light">
 <meta name="description" content="免费智能AI助手：内置自然语音朗读、多模型自动切换、本地运行，手机电脑都能用。">
@@ -473,6 +473,8 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
 #imgPrev img{width:52px;height:52px;object-fit:cover;border-radius:9px;display:block}
 #imgPrevX{border:none;background:var(--bg3);color:var(--fg2);width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:12px;flex:0 0 24px}
 .bimg{max-width:min(260px,72%);border-radius:10px;display:block;margin:2px 0 6px}
+/* v201 手机优化：AI 回复内嵌图片自适应屏宽，点击可放大 */
+.mdimg{max-width:100%;max-height:320px;border-radius:12px;display:block;margin:6px 0;cursor:zoom-in}
 /* v36：撤回动画回归——仅用户自己的消息（删除/改写重发）有动画，AI 消息删除/重新生成直接生效 */
 .msg.recalling{position:relative;animation:recallOut .5s ease forwards;pointer-events:none}
 @keyframes recallOut{to{opacity:0;transform:translateY(-10px) scale(.97);filter:blur(3px)}}
@@ -687,7 +689,7 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
         <div style="font-size:11.5px;color:var(--fg3);margin-top:5px">正在生成文件，关闭设置将自动取消下载</div>
       </div>
     </div>
-    <div style="text-align:center;color:var(--fg3);font-size:11.5px;margin-top:12px">智能AI助手 <b style="color:var(--fg2)">v200</b></div>
+    <div style="text-align:center;color:var(--fg3);font-size:11.5px;margin-top:12px">智能AI助手 <b style="color:var(--fg2)">v201</b></div>
     <div class="btns">
       <button class="btn" id="btnCloseSet">取消</button>
       <button class="btn pri" id="btnSaveSet">保存</button>
@@ -981,6 +983,12 @@ function inline(s){
   return s.replace(/`([^`\n]+)`/g,'<code class="inl">$1</code>')
           .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
           .replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<i>$2</i>')
+          /* v201 手机优化：AI 回复里的图片直接显示，懒加载省流量 */
+          .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g,function(m,alt,url){
+            var u=safeUrl(url);
+            if(!u||u==='#')return m;
+            return '<img class="mdimg" loading="lazy" decoding="async" src="'+u+'" alt="'+(alt||'图片')+'" referrerpolicy="no-referrer">';
+          })
           .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,function(m,txt,url){
             return '<a href="'+esc(safeUrl(url))+'" target="_blank" rel="noopener">'+txt+'</a>';
           });
@@ -1653,7 +1661,7 @@ function recallMsg(el,cb,anim){
   el.appendChild(tag);
   setTimeout(cb,520);
 }
-function renderMsgs(){
+function renderMsgs(keepPos){
   var s=getActive();
   if(!s) s=ensureActive();
   $('#topTitle').textContent=s.title;
@@ -1665,7 +1673,8 @@ function renderMsgs(){
   var frag=document.createDocumentFragment();
   s.msgs.forEach(function(m,idx){frag.appendChild(renderMsg(m,idx))});
   chatEl.appendChild(frag);
-  scrollBottom();
+  /* v201 手机优化：生成完回复时若正翻看历史，保持位置不拽底 */
+  if(keepPos){updateBottomBtn()}else{scrollBottom()}
 }
 function renderAll(){
   renderSessions();renderMsgs();
@@ -1818,7 +1827,10 @@ function streamAssistant(s,src){
 
   setBusy(true);
   ctrl=new AbortController();
-  var timeout=setTimeout(function(){ctrl&&ctrl.abort('timeout')},60000);
+  /* v201 手机优化：60 秒改为「空闲超时」——只要还在持续返回内容，长回复不会被掐断 */
+  var timeout=null;
+  function resetIdle(){if(timeout)clearTimeout(timeout);timeout=setTimeout(function(){ctrl&&ctrl.abort('timeout')},60000)}
+  resetIdle();
   var done=false;
   var usageSeen=false;
   var fullText='';
@@ -1844,7 +1856,7 @@ function streamAssistant(s,src){
     }
     if(!err && final && final.length>1 && !ai.error){ pushMem(s.id,qText,final); }
     persist();setBusy(false);ctrl=null;
-    renderMsgs();
+    renderMsgs(chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight>160); /* v201 翻看历史时保持位置 */
     if(cfg.ttsAuto && !err && final && final.length>1 && !ai.error){
       var ab=chatEl.querySelector('.msg.ai:last-child [data-a="tts"]');
       if(ab) speakText(final,ab);
@@ -1869,7 +1881,8 @@ function streamAssistant(s,src){
       paintQueued=false;
       mdEl.innerHTML=mdToHtml(typedText,true);
       var cur=document.createElement('span');cur.className='type-dots';cur.innerHTML='<i></i><i></i><i></i>';mdEl.appendChild(cur);
-      scrollBottom();
+      /* v201 手机优化：只有停在底部附近才跟随滚动；往上翻看历史时不再被拽回去 */
+      if(chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight<170) scrollBottom();
     }
     function tick(){
       if(done) return;
@@ -1972,6 +1985,7 @@ function streamAssistant(s,src){
           return;
         }
         buf+=dec.decode(r.value,{stream:true});
+        resetIdle(); /* v201 持续返回内容时不断续期，长回复不再被总时长掐断 */
         var lines=buf.split('\n');buf=lines.pop();
         for(var i=0;i<lines.length;i++){
           var L=lines[i].trim();
@@ -2562,9 +2576,9 @@ $('#btnExportFavs').onclick=function(){ /* v34 导出收藏为 Markdown */
   document.body.appendChild(a);a.click();a.remove();dlHint();toast('已导出收藏');
 };
 
-/* ===== 图片点击放大（v32） ===== */
+/* ===== 图片点击放大（v32；v201 支持 AI 回复内嵌图片） ===== */
 chatEl.addEventListener('click',function(e){
-  var img=e.target.closest('.bimg');
+  var img=e.target.closest('.bimg,.mdimg');
   if(!img)return;
   e.preventDefault();e.stopPropagation();
   $('#imgViewImg').src=img.src;
