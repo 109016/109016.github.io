@@ -291,7 +291,7 @@ button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit
 .cb .hd .lg{flex:1;letter-spacing:.4px;text-transform:lowercase}
 .cb .hd button{background:none;border:1px solid transparent;border-radius:7px;cursor:pointer;color:#8ea2c6;font-size:11.5px;padding:3px 8px;transition:.15s}
 .cb .hd button:hover{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.2)}
-.cb pre{margin:0;padding:13px 14px;overflow-x:auto;font:13px/1.65 var(--mono);tab-size:2;color:#dbe4f5}
+.cb pre{margin:0;padding:13px 14px;overflow-x:auto;overscroll-behavior-x:contain;font:13px/1.65 var(--mono);tab-size:2;color:#dbe4f5} /* v202 手机横滑代码不带动页面 */
 .cb code{font:inherit;white-space:pre}
 .tok-k{color:#ff7b72}.tok-s{color:#a5d6ff}.tok-c{color:#8b949e;font-style:italic}
 .tok-n{color:#79c0ff}.tok-t{color:#ffa657}.tok-f{color:#d2a8ff}
@@ -689,7 +689,7 @@ button,.sess,.msg,.to-bottom{touch-action:manipulation}
         <div style="font-size:11.5px;color:var(--fg3);margin-top:5px">正在生成文件，关闭设置将自动取消下载</div>
       </div>
     </div>
-    <div style="text-align:center;color:var(--fg3);font-size:11.5px;margin-top:12px">智能AI助手 <b style="color:var(--fg2)">v201</b></div>
+    <div style="text-align:center;color:var(--fg3);font-size:11.5px;margin-top:12px">智能AI助手 <b style="color:var(--fg2)">v202</b></div>
     <div class="btns">
       <button class="btn" id="btnCloseSet">取消</button>
       <button class="btn pri" id="btnSaveSet">保存</button>
@@ -1014,9 +1014,16 @@ function highlight(code,lang){
   return out;
 }
 var _mdCache={},_mdCacheN=0; /* v33 性能：Markdown 渲染结果缓存，长对话重绘不再重复解析 */
-function mdToHtml(src,hl){
+function mdToHtml(src,hl,nc){
+  if(nc)return mdToHtmlRaw(src,hl); /* v202 性能：流式打字期间不读写缓存，避免每帧堆积一条 */
   var ck=(hl?1:0)+'|'+src;
   if(_mdCache[ck]!==undefined)return _mdCache[ck];
+  var _r=mdToHtmlRaw(src,hl);
+  if(_mdCacheN>300){_mdCache={};_mdCacheN=0}
+  _mdCache[ck]=_r;_mdCacheN++;
+  return _r;
+}
+function mdToHtmlRaw(src,hl){
   var blocks=[];
   src=src.replace(/```(\w*)[ \t]*\r?\n?([\s\S]*?)```/g,function(m,lg,code){
     blocks.push({lg:lg||'txt',code:code.replace(/\n$/,'')});
@@ -1056,10 +1063,7 @@ function mdToHtml(src,hl){
     flush();p.push(inline(L));
   }
   flush();flushList();closeTable();
-  var _r=out.join('\n');
-  if(_mdCacheN>300){_mdCache={};_mdCacheN=0}
-  _mdCache[ck]=_r;_mdCacheN++;
-  return _r;
+  return out.join('\n');
 }
 function extractBlocks(text){
   var r=[],re=/```(\w*)[ \t]*\r?\n?([\s\S]*?)```/g,m;
@@ -1759,6 +1763,7 @@ document.addEventListener('touchend',function(e){
 
 /* ===== v44 断网提醒：可切到内置测试模型继续用 ===== */
 window.addEventListener('offline',function(){toast('网络已断开，界面仍可离线打开')});
+window.addEventListener('online',function(){toast('网络已恢复，继续聊吧')}); /* v202 断网恢复提醒 */
 
 /* ===== v44 离线缓存：二次打开秒开，断网也能打开界面 ===== */
 if('serviceWorker' in navigator&&location.protocol==='https:'){
@@ -1879,7 +1884,7 @@ function streamAssistant(s,src){
     /* 每帧最多重排一次；超长回复降频，减少内存与 CPU 占用 */
     function paint(){
       paintQueued=false;
-      mdEl.innerHTML=mdToHtml(typedText,true);
+      mdEl.innerHTML=mdToHtml(typedText,true,true); /* v202 流式期间跳过缓存 */
       var cur=document.createElement('span');cur.className='type-dots';cur.innerHTML='<i></i><i></i><i></i>';mdEl.appendChild(cur);
       /* v201 手机优化：只有停在底部附近才跟随滚动；往上翻看历史时不再被拽回去 */
       if(chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight<170) scrollBottom();
@@ -2123,6 +2128,7 @@ function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 function send(){
   var t=$('#ta').value.trim();
   if((!t&&!pendingImg)||streaming)return;
+  if(typeof navigator.onLine==='boolean'&&!navigator.onLine){toast('当前没有网络，检查一下再发');return} /* v202 断网时不丢输入 */
   buzz(8);
   ttsStop();
   var img=pendingImg;setPendingImg(null);
