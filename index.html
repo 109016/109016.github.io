@@ -114,10 +114,19 @@
     <label>日期 *</label><input id="fDate" type="date">
     <label>联系方式</label><input id="fContact" placeholder="班级 + 姓名，例如：初一（1）班 许航">
     <label>照片（可选）</label><input id="fPhoto" type="file" accept="image/*" style="font-size:12px;">
-    <div class="ai-box" id="aiBox"></div>
-    <button class="btn btn-ghost" id="aiBtn" onclick="aiCheck()">🤖 AI 帮我检查一下</button>
     <button class="btn btn-primary" onclick="doPublish()">确认发布</button>
     <button class="btn btn-danger" onclick="closeForm()">取消</button>
+  </div>
+</div>
+
+<!-- 配对结果弹层 -->
+<div class="modal-bg" id="matchBg">
+  <div class="modal" style="text-align:left;max-width:420px;max-height:88vh;overflow:auto;">
+    <h2 style="font-size:17px;">🤝 发现疑似配对！</h2>
+    <p style="font-size:12px;color:#9ca3af;margin-top:4px;">AI 觉得下面这些历史记录可能和刚发布的这条是同一件物品，请线下核对后联系对方：</p>
+    <div id="matchBody"></div>
+    <div style="font-size:11px;color:#9ca3af;margin-top:8px;">AI 结果仅供参考，以实际核对为准</div>
+    <button class="btn btn-primary" onclick="document.getElementById('matchBg').style.display='none'">我知道了</button>
   </div>
 </div>
 
@@ -200,7 +209,6 @@ function openForm(type){
   ["fName","fDesc","fLoc","fContact"].forEach(id=>document.getElementById(id).value="");
   document.getElementById("fPhoto").value="";
   document.getElementById("fDate").value = new Date().toISOString().slice(0,10);
-  document.getElementById("aiBox").style.display="none";
   document.getElementById("formBg").style.display="flex";
 }
 function closeForm(){ document.getElementById("formBg").style.display="none"; }
@@ -234,28 +242,6 @@ async function askAI(messages, maxtok){
   if (!res.ok) throw new Error("HTTP "+res.status);
   const j = await res.json();
   return j.choices[0].message.content.trim();
-}
-
-async function aiCheck(){
-  const name=document.getElementById("fName").value.trim(), desc=document.getElementById("fDesc").value.trim(),
-        loc=document.getElementById("fLoc").value.trim(), date=document.getElementById("fDate").value;
-  if (!name || !desc || !loc || !date){ toast("先把带 * 的填完再让 AI 检查哦"); return; }
-  const btn = document.getElementById("aiBtn");
-  btn.innerHTML = '<span class="spin"></span>AI 正在检查…'; btn.disabled = true;
-  const box = document.getElementById("aiBox");
-  try {
-    const out = await askAI([
-      { role:"system", content:"你是校园失物招领平台的助手。检查一条发布信息是否完整、描述是否清楚、有没有遗漏的关键特征。用不超过60字的中文回复，先给结论（✅信息很完整 或 ⚠️建议补充：），再给一句简短建议。不要多余客套。" },
-      { role:"user", content:`类型：${curType==="found"?"捡到物品":"丢失物品"}\n名称：${name}\n分类：${document.getElementById("fCat").value}\n描述：${desc}\n地点：${loc}\n日期：${date}` }
-    ], 150);
-    box.className = "ai-box " + (out.startsWith("✅") ? "ai-ok" : "ai-warn");
-    box.style.display = "block";
-    box.textContent = "🤖 " + out;
-  } catch(e){
-    box.className = "ai-box ai-err"; box.style.display = "block";
-    box.textContent = "🤖 AI 暂时联系不上，不影响发布，可以直接点「确认发布」。";
-  }
-  btn.innerHTML = "🤖 AI 帮我检查一下"; btn.disabled = false;
 }
 
 function compressPhoto(file, cb){
@@ -300,20 +286,18 @@ async function doPublish(){
 }
 
 async function runMatch(rec){
+  toast("🤖 AI 正在比对历史记录…");
   try {
     const matches = await aiMatch(rec);
-    if (!matches.length) return;
+    if (!matches.length){ toast("AI 比对完成：暂时没有发现疑似配对"); return; }
     const all = load();
     const cards = matches.map(m=>{
       const t = all.find(r=>r.id===m.id); if (!t) return "";
       return `<div class="match-card">🎯 <b>${m.score}% 相似</b>：${esc(t.type==="found"?"捡到":"丢失")}的「${esc(t.name)}」｜${esc(t.loc)}｜${esc(t.date)}<br><span style="color:#6b7280">AI 理由：${esc(m.reason)}</span></div>`;
     }).join("");
-    const box = document.createElement("div");
-    box.className = "card";
-    box.innerHTML = `<h2>🤝 AI 发现了可能的配对</h2>${cards}<div style="font-size:11px;color:#9ca3af;margin-top:8px">AI 结果仅供参考，请线下核对后联系对方</div>`;
-    document.querySelector(".channels").after(box);
-    box.scrollIntoView({behavior:"smooth", block:"center"});
-  } catch(e){ /* 静默失败 */ }
+    document.getElementById("matchBody").innerHTML = cards;
+    document.getElementById("matchBg").style.display = "flex";
+  } catch(e){ toast("AI 比对没成功，可能是网络问题，下次发布时会再试"); }
 }
 
 function markDone(id){
