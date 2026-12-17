@@ -122,6 +122,17 @@
 </div>
 
 <!-- 管理员弹层 -->
+<div class="modal-bg" id="secretBg">
+  <div class="modal">
+    <h3>🔧 隐藏面板</h3>
+    <p style="font-size:13px;color:#6b7280;margin-top:10px">AI 调用次数（本机）</p>
+    <p id="secCalls" style="font-size:15px;font-weight:600">—</p>
+    <p style="font-size:13px;color:#6b7280;margin-top:10px">AI 账户余额</p>
+    <p id="secBalance" style="font-size:15px;font-weight:600">—</p>
+    <button class="btn btn-primary" onclick="closeSecretPanel()">关闭</button>
+  </div>
+</div>
+
 <div class="modal-bg" id="adminBg">
   <div class="modal">
     <h2 style="font-size:16px;">🔐 管理员模式</h2>
@@ -194,12 +205,32 @@ function openForm(type){
 }
 function closeForm(){ document.getElementById("formBg").style.display="none"; }
 
+function bumpAICount(){
+  try {
+    const today = new Date().toISOString().slice(0,10);
+    let s = JSON.parse(localStorage.getItem("lostfound_ai_calls_v1")||"{}");
+    if (s.day !== today) s = { day: today, dayCount: 0, total: s.total||0 };
+    s.total = (s.total||0) + 1;
+    s.dayCount = (s.dayCount||0) + 1;
+    s.day = today;
+    localStorage.setItem("lostfound_ai_calls_v1", JSON.stringify(s));
+  } catch(e){}
+}
+function getAICount(){
+  try {
+    const today = new Date().toISOString().slice(0,10);
+    const s = JSON.parse(localStorage.getItem("lostfound_ai_calls_v1")||"{}");
+    return { total: s.total||0, dayCount: s.day===today ? (s.dayCount||0) : 0 };
+  } catch(e){ return { total:0, dayCount:0 }; }
+}
+
 async function askAI(messages, maxtok){
   const res = await fetch(AI_URL, {
     method:"POST",
     headers:{ "Authorization":"Bearer "+AI_KEY, "Content-Type":"application/json" },
     body: JSON.stringify({ model: AI_MODEL, messages, max_tokens: maxtok||300, temperature: 0.4 })
   });
+  bumpAICount();
   if (!res.ok) throw new Error("HTTP "+res.status);
   const j = await res.json();
   return j.choices[0].message.content.trim();
@@ -297,12 +328,34 @@ function delRec(id){
 
 function openAdmin(){ document.getElementById("adminPwd").value=""; document.getElementById("adminBg").style.display="flex"; }
 function adminLogin(){
-  if (document.getElementById("adminPwd").value === "Xh20140525"){
+  const pwd = document.getElementById("adminPwd").value;
+  if (pwd === "LG"){
+    document.getElementById("adminPwd").value="";
+    document.getElementById("adminBg").style.display="none";
+    openSecretPanel();
+  } else if (pwd === "Xh20140525"){
     isAdmin = true;
     document.getElementById("adminBg").style.display="none";
     renderList(); toast("管理员模式已开启，可删除记录");
   } else { toast("密码不对哦"); }
 }
+
+function openSecretPanel(){
+  const bg = document.getElementById("secretBg");
+  const c = getAICount();
+  document.getElementById("secCalls").textContent = `总计 ${c.total} 次｜今日 ${c.dayCount} 次`;
+  document.getElementById("secBalance").textContent = "查询中…";
+  bg.style.display = "flex";
+  fetch("https://api.deepseek.com/user/balance", {
+    headers:{ "Authorization":"Bearer "+AI_KEY }
+  }).then(r=>r.json()).then(j=>{
+    const b = (j.balance_infos||[]).find(x=>x.currency==="CNY") || (j.balance_infos||[])[0];
+    if (b){
+      document.getElementById("secBalance").textContent = `总额 ${b.total_balance} 元｜可用 ${b.granted_balance==="0.00" ? b.topped_up_balance : b.granted_balance} 元`;
+    } else { document.getElementById("secBalance").textContent = "暂未查到余额信息"; }
+  }).catch(()=>{ document.getElementById("secBalance").textContent = "余额查询失败，请稍后再试"; });
+}
+function closeSecretPanel(){ document.getElementById("secretBg").style.display="none"; }
 
 renderChips(); renderStats(); renderList();
 </script>
