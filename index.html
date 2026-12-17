@@ -239,7 +239,7 @@ async function askAI(messages, maxtok){
     body: JSON.stringify({ model: AI_MODEL, messages, max_tokens: maxtok||300, temperature: 0.4 })
   });
   bumpAICount();
-  if (!res.ok) throw new Error("HTTP "+res.status);
+  if (!res.ok) throw new Error(res.status===402 ? "NO_BALANCE" : "HTTP "+res.status);
   const j = await res.json();
   return j.choices[0].message.content.trim();
 }
@@ -297,7 +297,7 @@ async function runMatch(rec){
     }).join("");
     document.getElementById("matchBody").innerHTML = cards;
     document.getElementById("matchBg").style.display = "flex";
-  } catch(e){ toast("AI 比对没成功，可能是网络问题，下次发布时会再试"); }
+  } catch(e){ toast(e && e.message==="NO_BALANCE" ? "AI 额度用完了，需要充值后才能配对哦" : "AI 比对没成功，可能是网络问题，下次发布时会再试"); }
 }
 
 function markDone(id){
