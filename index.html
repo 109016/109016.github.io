@@ -3,272 +3,429 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2f6bff">
-<title>快递订单查询</title>
+<meta name="theme-color" content="#0fa3a3">
+<title>失物回家 · 校园失物招领</title>
 <style>
   :root{
-    --bg:#f4f6fb; --card:#ffffff; --text:#1c2333; --muted:#7a839e;
-    --line:#e6eaf3; --brand:#2f6bff; --brand-weak:#eaf0ff;
-  }
-  @media (prefers-color-scheme: dark){
-    :root{
-      --bg:#12151d; --card:#1c2130; --text:#e8ecf5; --muted:#8b93a8;
-      --line:#2a3145; --brand:#5b8cff; --brand-weak:#1d2740;
-    }
+    --bg:#fdfbf7; --card:#ffffff; --text:#1f3b3b; --muted:#6b7f7c;
+    --line:#e3f4f1; --teal:#0fa3a3; --teal-dark:#0b7a7a; --coral:#ff7a59;
+    --yellow:#ffc94d; --mint:#e3f4f1; --red:#e05555;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   body{
-    margin:0; background:var(--bg); color:var(--text);
+    margin:0; background:linear-gradient(180deg,#e6f6f4 0%,#fdfbf7 320px); color:var(--text);
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-    padding-bottom:calc(24px + env(safe-area-inset-bottom));
+    padding-bottom:calc(76px + env(safe-area-inset-bottom));
   }
-  .wrap{max-width:640px; margin:0 auto; padding:0 16px}
+  .wrap{max-width:640px; margin:0 auto; padding:0 14px}
   header{
-    padding:calc(16px + env(safe-area-inset-top)) 16px 8px;
+    padding:calc(26px + env(safe-area-inset-top)) 14px 30px; text-align:center;
+    background:linear-gradient(135deg,#0fa3a3 0%,#0bb5a0 60%,#14c8a8 100%);
+    border-radius:0 0 26px 26px; box-shadow:0 6px 20px rgba(15,163,163,.25);
   }
-  header h1{font-size:22px; margin:0 0 4px}
-  header p{margin:0; color:var(--muted); font-size:13px}
+  header h1{font-size:26px; margin:0; color:#fff; letter-spacing:1px}
+  header p{margin:6px 0 0; color:rgba(255,255,255,.88); font-size:13px}
   .card{
-    background:var(--card); border:1px solid var(--line); border-radius:16px;
-    padding:14px; margin-top:12px;
+    background:var(--card); border:none; border-radius:18px; padding:16px; margin-top:14px;
+    box-shadow:0 4px 18px rgba(15,80,80,.08);
   }
-  textarea{
-    width:100%; min-height:88px; resize:vertical;
-    border:1px solid var(--line); border-radius:12px; padding:10px 12px;
-    font-size:15px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-    background:transparent; color:var(--text); outline:none;
+  input,select,textarea{
+    width:100%; border:1.5px solid var(--line); border-radius:12px; padding:10px 12px;
+    font-size:15px; font-family:inherit; background:#fbfefd; color:var(--text); outline:none;
+    transition:border-color .15s, box-shadow .15s;
   }
-  textarea:focus{border-color:var(--brand)}
-  .hint{color:var(--muted); font-size:12px; margin:6px 2px 10px}
-  .row{display:flex; gap:10px}
-  button{
-    border:none; border-radius:12px; padding:11px 16px; font-size:15px;
-    font-weight:600; cursor:pointer; font-family:inherit;
+  input:focus,select:focus,textarea:focus{border-color:var(--teal); box-shadow:0 0 0 3px rgba(15,163,163,.12)}
+  textarea{min-height:70px; resize:vertical}
+  label{display:block; font-size:13px; color:var(--muted); margin:10px 2px 5px}
+  button{border:none; border-radius:12px; padding:11px 16px; font-size:15px; font-weight:600; cursor:pointer; font-family:inherit}
+  .btn-main{
+    background:linear-gradient(135deg,#0fa3a3,#0bb5a0); color:#fff; width:100%; margin-top:14px;
+    box-shadow:0 4px 12px rgba(15,163,163,.35); transition:transform .12s, box-shadow .12s;
   }
-  .btn-main{background:var(--brand); color:#fff; flex:1}
-  .btn-main:active{opacity:.8}
-  .btn-ghost{background:var(--brand-weak); color:var(--brand)}
-  .toolbar{display:flex; align-items:center; gap:10px; margin-top:18px}
-  .toolbar h2{font-size:16px; margin:0; flex:1}
-  .count{color:var(--muted); font-size:13px}
-  input.search{
-    width:100%; margin-top:10px; border:1px solid var(--line); border-radius:12px;
-    padding:10px 12px; font-size:14px; background:transparent; color:var(--text); outline:none;
+  .btn-main:active{transform:scale(.98); box-shadow:0 2px 6px rgba(15,163,163,.3)}
+  .btn-ghost{background:var(--mint); color:var(--teal-dark)}
+  .btn-warn{background:#fdeeee; color:var(--red)}
+  .seg{display:flex; gap:8px; margin-top:4px}
+  .seg button{flex:1; background:var(--mint); color:var(--teal-dark); padding:10px 0; border-radius:12px; transition:background .15s}
+  .seg button.on{background:linear-gradient(135deg,#0fa3a3,#0bb5a0); color:#fff; box-shadow:0 3px 10px rgba(15,163,163,.3)}
+  .seg .lost.on{background:linear-gradient(135deg,#ff7a59,#ff9a6b); box-shadow:0 3px 10px rgba(255,122,89,.3)}
+  .tabs{
+    position:fixed; bottom:0; left:0; right:0; z-index:20;
+    display:flex; background:rgba(255,255,255,.96); backdrop-filter:blur(8px);
+    border-top:none; box-shadow:0 -4px 16px rgba(0,0,0,.07);
+    padding-bottom:env(safe-area-inset-bottom);
   }
-  .order{
-    display:flex; align-items:center; gap:12px;
-    background:var(--card); border:1px solid var(--line); border-radius:14px;
-    padding:12px 14px; margin-top:10px;
+  .tabs button{flex:1; background:none; color:var(--muted); font-size:12px; padding:10px 0 8px; border-radius:0}
+  .tabs button.on{color:var(--teal); font-weight:700}
+  .tabs span{display:block; font-size:20px; line-height:1.1}
+  .badge{display:inline-block; font-size:12px; padding:2px 9px; border-radius:99px; font-weight:600}
+  .b-found{background:var(--mint); color:var(--teal-dark)}
+  .b-lost{background:#ffece5; color:var(--coral)}
+  .b-done{background:#eef7ee; color:#3d9a4d}
+  .item{
+    display:flex; gap:12px; background:var(--card); border:none; border-radius:16px; padding:12px;
+    margin-top:10px; cursor:pointer; box-shadow:0 3px 12px rgba(15,80,80,.07); transition:transform .12s;
   }
-  .order .info{flex:1; min-width:0}
-  .order .num{
-    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-    font-size:15px; font-weight:600; word-break:break-all;
-  }
-  .order .meta{color:var(--muted); font-size:12px; margin-top:3px; display:flex; gap:8px; flex-wrap:wrap}
-  .tag{
-    display:inline-block; padding:1px 8px; border-radius:999px;
-    background:var(--brand-weak); color:var(--brand); font-size:12px;
-  }
-  .acts{display:flex; gap:6px; flex-shrink:0}
-  .acts button{padding:8px 10px; font-size:13px; border-radius:10px}
-  .btn-q{background:var(--brand); color:#fff}
-  .btn-x{background:transparent; color:var(--muted); font-weight:500}
-  .empty{
-    text-align:center; color:var(--muted); padding:36px 0 10px; font-size:14px;
-  }
-  .toast{
-    position:fixed; left:50%; bottom:calc(40px + env(safe-area-inset-bottom));
-    transform:translateX(-50%); background:rgba(28,35,51,.92); color:#fff;
-    padding:9px 18px; border-radius:999px; font-size:13px; z-index:9;
-    opacity:0; transition:opacity .25s; pointer-events:none;
-  }
-  .toast.show{opacity:1}
-  footer{color:var(--muted); font-size:12px; text-align:center; margin-top:22px; line-height:1.7}
+  .item:active{transform:scale(.985)}
+  .item img{width:64px; height:64px; border-radius:12px; object-fit:cover; flex-shrink:0; background:var(--mint)}
+  .item .ph{width:64px; height:64px; border-radius:12px; flex-shrink:0; background:linear-gradient(135deg,#e3f4f1,#f2faf8); display:flex; align-items:center; justify-content:center; font-size:26px}
+  .item h3{margin:0; font-size:16px}
+  .item p{margin:3px 0 0; font-size:13px; color:var(--muted)}
+  .item .meta{flex:1; min-width:0}
+  .stat-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .stat{background:linear-gradient(135deg,#e3f4f1,#f4fbf9); border-radius:16px; padding:14px; text-align:center}
+  .stat b{display:block; font-size:26px; color:var(--teal-dark)}
+  .stat.c2{background:linear-gradient(135deg,#ffece5,#fff6f2)}
+  .stat.c2 b{color:var(--coral)}
+  .stat small{color:var(--muted); font-size:12px}
+  .bar-row{display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px}
+  .bar-row .name{width:64px; color:var(--muted); flex-shrink:0}
+  .bar{height:10px; border-radius:99px; background:linear-gradient(90deg,#0fa3a3,#14c8a8)}
+  .bar-row .n{color:var(--muted)}
+  .match{background:#fff8ec; border:1px solid #f5e3bb; border-radius:14px; padding:10px 12px; margin-top:8px; font-size:13px}
+  .match b{color:#b07a00}
+  .msg{background:var(--mint); border-radius:12px; padding:8px 10px; margin-top:6px; font-size:13px}
+  .msg small{color:var(--muted)}
+  .empty{text-align:center; color:var(--muted); padding:30px 0; font-size:14px}
+  .modal{position:fixed; inset:0; background:rgba(15,60,60,.45); z-index:50; display:none; overflow-y:auto}
+  .modal.show{display:block}
+  .sheet{background:var(--bg); max-width:640px; margin:4vh auto; border-radius:22px; padding:18px; min-height:60vh; box-shadow:0 10px 40px rgba(0,0,0,.18)}
+  .row2{display:flex; gap:10px}
+  .row2 > div{flex:1}
+  .thumb{width:100%; max-height:180px; object-fit:cover; border-radius:14px; margin-top:6px}
+  .actions{display:flex; gap:8px; margin-top:14px; flex-wrap:wrap}
+  .actions button{flex:1; font-size:14px; padding:10px 6px}
+  .tip{font-size:12px; color:var(--muted); margin-top:8px}
 </style>
 </head>
 <body>
 <header>
-  <h1>📦 快递订单查询</h1>
-  <p>粘贴单号，一键查物流</p>
+  <h1>🎒 失物回家</h1>
+  <p>校园失物招领 · 拍一拍发布，AI 帮你配对</p>
 </header>
-
 <div class="wrap">
-  <div class="card">
-    <textarea id="input" placeholder="粘贴快递单号，支持多个：&#10;SF1234567890123&#10;JD000123456789&#10;也可用空格、逗号、换行分隔"></textarea>
-    <div class="hint">支持批量粘贴，重复单号会自动去重；快递公司按单号自动识别</div>
-    <div class="row">
-      <button class="btn-main" id="addBtn">添加订单</button>
-      <button class="btn-ghost" id="clearInputBtn">清空输入</button>
+  <!-- 首页 -->
+  <div id="page-home">
+    <div class="card">
+      <input id="kw" placeholder="🔍 搜物品名称、地点、描述…" oninput="renderList()">
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <select id="fCat" onchange="renderList()" style="flex:1">
+          <option value="">全部类别</option>
+        </select>
+        <select id="fState" onchange="renderList()" style="flex:1">
+          <option value="">全部状态</option>
+          <option value="open">待认领</option>
+          <option value="done">已归还</option>
+        </select>
+      </div>
+    </div>
+    <div id="list"></div>
+  </div>
+  <!-- 发布 -->
+  <div id="page-pub" style="display:none">
+    <div class="card">
+      <div class="seg" id="segType">
+        <button class="on" data-t="found" onclick="setType('found')">🙋 我捡到了</button>
+        <button class="lost" data-t="lost" onclick="setType('lost')">😭 我丢了</button>
+      </div>
+      <label>物品名称 *</label><input id="pName" placeholder="如：蓝色校牌、白色保温杯">
+      <div class="row2">
+        <div><label>类别 *</label><select id="pCat"></select></div>
+        <div><label>日期 *</label><input id="pDate" type="date"></div>
+      </div>
+      <label>地点 *</label><input id="pLoc" placeholder="如：操场、初一楼 302、食堂">
+      <label>描述</label><textarea id="pDesc" placeholder="颜色、特征、里面有什么…写得越细，匹配越准"></textarea>
+      <label>照片（可选）</label>
+      <input type="file" accept="image/*" onchange="pickPhoto(this)">
+      <img id="pThumb" class="thumb" style="display:none">
+      <button class="btn-main" onclick="publish()">发 布</button>
+      <div class="tip">发布后系统会自动和另一侧的记录智能配对。</div>
+      <div id="pubMatches"></div>
     </div>
   </div>
-
-  <div class="card" style="display:flex;align-items:center;gap:12px">
-    <span style="font-size:26px">🎒</span>
-    <div style="flex:1">
-      <div style="font-weight:700">失物回家 · 校园失物招领</div>
-      <div style="color:var(--muted);font-size:12px;margin-top:2px">拍一拍发布失物，AI 自动配对认领</div>
+  <!-- 统计 -->
+  <div id="page-stat" style="display:none">
+    <div class="card">
+      <div class="stat-grid">
+        <div class="stat"><b id="sTotal">0</b><small>发布总数</small></div>
+        <div class="stat c2"><b id="sDone">0</b><small>已归还</small></div>
+        <div class="stat"><b id="sOpen">0</b><small>待认领</small></div>
+        <div class="stat c2"><b id="sRate">0%</b><small>归还率</small></div>
+      </div>
+      <div style="margin-top:16px;font-size:14px;font-weight:700">分类分布</div>
+      <div id="sBars"></div>
     </div>
-    <a href="lostfound.html" class="btn-ghost" style="text-decoration:none;padding:9px 14px;border-radius:12px;font-size:14px;font-weight:600">进入</a>
   </div>
-
-  <div class="toolbar">
-    <h2>我的订单</h2>
-    <span class="count" id="count"></span>
-    <button class="btn-x" id="clearAllBtn">清空</button>
+  <!-- 管理 -->
+  <div id="page-admin" style="display:none">
+    <div class="card" id="adminLogin">
+      <label>管理员（教师）密码</label>
+      <input id="admPwd" type="password" placeholder="输入密码进入管理">
+      <button class="btn-main" onclick="adminLogin()">进入管理</button>
+      <div class="tip">默认密码 js2026，可在网页代码开头修改。</div>
+    </div>
+    <div id="adminPanel" style="display:none">
+      <div class="card">
+        <b>管理员模式</b>
+        <div class="tip">可删除任何不当发布、强制标记归还。点击列表中的记录即可操作。</div>
+        <button class="btn-warn" style="width:100%;margin-top:10px" onclick="adminLogout()">退出管理</button>
+      </div>
+    </div>
   </div>
-  <input class="search" id="search" placeholder="搜索单号或快递公司…">
-
-  <div id="list"></div>
-  <div class="empty" id="empty" style="display:none">还没有订单，先在上面粘贴单号吧</div>
-
-  <footer>
-    订单只保存在本机浏览器里，不会上传到任何服务器。<br>
-    点「查物流」会跳转到快递100官方页面查看实时轨迹。
-  </footer>
 </div>
 
-<div class="toast" id="toast"></div>
+<nav class="tabs">
+  <button class="on" onclick="go('home',this)"><span>🏠</span>首页</button>
+  <button onclick="go('pub',this)"><span>➕</span>发布</button>
+  <button onclick="go('stat',this)"><span>📊</span>统计</button>
+  <button onclick="go('admin',this)"><span>🛡️</span>管理</button>
+</nav>
+
+<div class="modal" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="sheet" id="sheet"></div>
+</div>
 
 <script>
+/* ===== 配置 ===== */
+var ADMIN_PWD = "js2026";           // 管理员（教师）密码，可自行修改
+var CATS = ["校牌/证件","水杯","文具","书籍","电子产品","衣物","钥匙","眼镜","饰品","其他"];
+var EMOJI = {"校牌/证件":"🪪","水杯":"🥤","文具":"✏️","书籍":"📚","电子产品":"📱","衣物":"👕","钥匙":"🔑","眼镜":"👓","饰品":"💍","其他":"📦"};
+
+/* ===== 数据 ===== */
+function load(){ try{return JSON.parse(localStorage.getItem("lf_records")||"[]")}catch(e){return []} }
+function save(r){ localStorage.setItem("lf_records", JSON.stringify(r)); }
+function myUid(){
+  var u = localStorage.getItem("lf_uid");
+  if(!u){ u = "u" + Date.now() + Math.random().toString(36).slice(2,7); localStorage.setItem("lf_uid", u); }
+  return u;
+}
+var curType = "found", curPhoto = null, isAdmin = false, editingId = null;
+
+/* ===== 页面切换 ===== */
+function go(name, btn){
+  ["home","pub","stat","admin"].forEach(function(p){
+    document.getElementById("page-"+p).style.display = p===name ? "" : "none";
+  });
+  var bs = document.querySelectorAll(".tabs button");
+  bs.forEach(function(b){ b.classList.remove("on"); });
+  if(btn) btn.classList.add("on");
+  if(name==="home") renderList();
+  if(name==="stat") renderStat();
+}
+function setType(t){
+  curType = t;
+  document.querySelectorAll("#segType button").forEach(function(b){ b.classList.toggle("on", b.dataset.t===t); });
+}
+function pickPhoto(input){
+  var f = input.files && input.files[0];
+  if(!f) return;
+  var img = new Image();
+  img.onload = function(){
+    var c = document.createElement("canvas"), max = 480;
+    var sc = Math.min(1, max/Math.max(img.width,img.height));
+    c.width = img.width*sc; c.height = img.height*sc;
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    curPhoto = c.toDataURL("image/jpeg",0.7);
+    var th = document.getElementById("pThumb");
+    th.src = curPhoto; th.style.display = "";
+  };
+  img.src = URL.createObjectURL(f);
+}
+
+/* ===== 匹配 ===== */
+function tokenize(s){
+  s = (s||"").toLowerCase();
+  var t = s.replace(/[，。、,.!？?：:；;（）()\s]/g," ").split(" ").filter(Boolean);
+  for(var i=0;i<s.length-1;i++) t.push(s.slice(i,i+2));   // 简易二元词特征
+  return t;
+}
+function similarity(a, b){
+  var score = 0, why = [];
+  if(a.cat === b.cat){ score += 30; why.push("类别相同"); }
+  var ta = tokenize(a.name+" "+(a.desc||"")), tb = tokenize(b.name+" "+(b.desc||""));
+  var overlap = 0;
+  ta.forEach(function(w){ if(tb.indexOf(w)>=0) overlap++; });
+  if(overlap>0){ var kw = Math.min(40, overlap*8); score += kw; why.push("描述关键词相似"); }
+  if(a.loc && b.loc && tokenize(a.loc).some(function(w){ return tokenize(b.loc).indexOf(w)>=0; })){ score += 15; why.push("地点接近"); }
+  var d1 = new Date(a.date), d2 = new Date(b.date);
+  var gap = Math.abs(d1-d2)/86400000;
+  if(gap<=7){ score += 15; why.push("时间相近"); }
+  return {score:Math.min(99,score), why:why};
+}
+function findMatches(rec){
+  return load().filter(function(r){
+    return r.id!==rec.id && r.type!==rec.type && r.state==="open";
+  }).map(function(r){
+    var m = similarity(rec, r); m.rec = r; return m;
+  }).filter(function(m){ return m.score>=30; })
+    .sort(function(x,y){ return y.score-x.score; }).slice(0,3);
+}
+
+/* ===== 发布 ===== */
+function publish(){
+  var name = document.getElementById("pName").value.trim();
+  var cat = document.getElementById("pCat").value;
+  var date = document.getElementById("pDate").value;
+  var loc = document.getElementById("pLoc").value.trim();
+  var desc = document.getElementById("pDesc").value.trim();
+  if(!name || !date || !loc){ alert("请填写物品名称、日期和地点"); return; }
+  var rec = {
+    id: "r" + Date.now(), type: curType, name: name, cat: cat,
+    date: date, loc: loc, desc: desc, photo: curPhoto,
+    state: "open", owner: myUid(), time: Date.now()
+  };
+  var recs = load();
+  if(editingId){
+    var old = recs.find(function(r){return r.id===editingId;});
+    rec.id = editingId; rec.type = old.type; rec.owner = old.owner; rec.state = old.state;
+    recs = recs.map(function(r){ return r.id===editingId ? rec : r; });
+    save(recs); closeModal(); renderList(); editingId=null; resetPub(); return;
+  }
+  recs.unshift(rec); save(recs);
+  var ms = findMatches(rec);
+  var box = document.getElementById("pubMatches");
+  if(ms.length){
+    box.innerHTML = '<div class="match"><b>🎉 智能配对找到 ' + ms.length + ' 条可能相关的记录！</b><br>' +
+      ms.map(function(m){ return "· " + (m.rec.type==="found"?"拾获":"丢失") + "「" + m.rec.name + "」 匹配度 " + m.score + "%（" + m.why.join("、") + "）"; }).join("<br>") +
+      '<br>打开首页点击对应记录即可联系认领。</div>';
+  }else{
+    box.innerHTML = '<div class="match">✅ 发布成功！暂时没有找到相似记录，有新匹配时会出现在这里。</div>';
+  }
+  resetPub(); renderStat();
+}
+function resetPub(){
+  ["pName","pLoc","pDesc"].forEach(function(id){ document.getElementById(id).value=""; });
+  curPhoto = null; document.getElementById("pThumb").style.display="none";
+  document.getElementById("pDate").value = new Date().toISOString().slice(0,10);
+}
+
+/* ===== 列表 ===== */
+function renderList(){
+  var kw = (document.getElementById("kw").value||"").trim().toLowerCase();
+  var fc = document.getElementById("fCat").value, fs = document.getElementById("fState").value;
+  var recs = load().filter(function(r){
+    if(fc && r.cat!==fc) return false;
+    if(fs && r.state!==fs) return false;
+    if(kw && (r.name+" "+r.loc+" "+(r.desc||"")).toLowerCase().indexOf(kw)<0) return false;
+    return true;
+  });
+  var el = document.getElementById("list");
+  if(!recs.length){ el.innerHTML = '<div class="empty">还没有符合条件的记录<br>点下方「发布」试试 👇</div>'; return; }
+  el.innerHTML = recs.map(function(r){
+    return '<div class="item" onclick="openDetail(\''+r.id+'\')">' +
+      (r.photo ? '<img src="'+r.photo+'">' : '<div class="ph">'+(EMOJI[r.cat]||"📦")+'</div>') +
+      '<div class="meta"><h3>' + esc(r.name) + '</h3>' +
+      '<p>' + (r.type==="found"?"🙋 拾获于":"😭 丢失于") + esc(r.loc) + ' · ' + r.date + '</p>' +
+      '<p><span class="badge '+(r.type==="found"?"b-found":"b-lost")+'">'+(r.type==="found"?"拾获":"丢失")+'</span> ' +
+      (r.state==="done" ? '<span class="badge b-done">已归还</span>' : '<span class="badge" style="background:#fff3d6;color:#b07a00">待认领</span>') +
+      ' <span style="color:var(--muted)">'+(EMOJI[r.cat]||"")+' '+r.cat+'</span></p></div></div>';
+  }).join("");
+}
+
+/* ===== 详情 ===== */
+function openDetail(id){
+  var r = load().find(function(x){return x.id===id;});
+  if(!r) return;
+  var mine = r.owner === myUid();
+  var canAdmin = isAdmin;
+  var html = '<h2 style="margin:0 0 4px">'+(EMOJI[r.cat]||"📦")+' '+esc(r.name)+'</h2>' +
+    '<p style="color:var(--muted);font-size:13px">'+(r.type==="found"?"🙋 拾获":"😭 丢失")+' · '+r.cat+' · '+r.date+' · '+esc(r.loc)+'</p>' +
+    (r.photo ? '<img class="thumb" src="'+r.photo+'">' : '') +
+    (r.desc ? '<p style="font-size:14px">'+esc(r.desc)+'</p>' : '') +
+    (r.state==="done" ? '<p><span class="badge b-done">已归还 ✓</span></p>' : '') +
+    '<div style="font-weight:700;margin-top:12px">认领留言</div><div id="msgs"></div>' +
+    (r.state==="open" ? '<label>你的名字</label><input id="mName" placeholder="如：初一（1）班 许航">' +
+      '<label>留言</label><textarea id="mText" placeholder="这是我的，能描述一下特征吗 / 放学我去总务处拿"></textarea>' +
+      '<button class="btn-main" onclick="addMsg(\''+r.id+'\')">发送留言</button>' +
+      (mine||canAdmin ? '<div class="actions"><button class="btn-ghost" onclick="markDone(\''+r.id+'\')">✓ 标记已归还</button>' +
+        (mine ? '<button class="btn-ghost" onclick="editRec(\''+r.id+'\')">✎ 编辑</button>' : '') +
+        '<button class="btn-warn" onclick="delRec(\''+r.id+'\')">🗑 删除</button></div>' : '') : '') +
+    '<button class="btn-ghost" style="width:100%;margin-top:12px" onclick="closeModal()">关 闭</button>';
+  document.getElementById("sheet").innerHTML = html;
+  document.getElementById("modal").classList.add("show");
+  renderMsgs(r.id);
+}
+function renderMsgs(id){
+  var box = document.getElementById("msgs"); if(!box) return;
+  var msgs = JSON.parse(localStorage.getItem("lf_msgs_"+id)||"[]");
+  box.innerHTML = msgs.length ? msgs.map(function(m){
+    return '<div class="msg"><b>'+esc(m.name)+'</b>：'+esc(m.text)+'<br><small>'+m.time+'</small></div>';
+  }).join("") : '<div class="tip">还没有留言，发第一条吧</div>';
+}
+function addMsg(id){
+  var n = document.getElementById("mName").value.trim(), t = document.getElementById("mText").value.trim();
+  if(!n || !t){ alert("请填写名字和留言"); return; }
+  var msgs = JSON.parse(localStorage.getItem("lf_msgs_"+id)||"[]");
+  msgs.push({name:n, text:t, time:new Date().toLocaleString("zh-CN",{hour12:false})});
+  localStorage.setItem("lf_msgs_"+id, JSON.stringify(msgs));
+  document.getElementById("mText").value = "";
+  renderMsgs(id);
+}
+function markDone(id){
+  var recs = load().map(function(r){ if(r.id===id) r.state="done"; return r; });
+  save(recs); closeModal(); renderList(); renderStat();
+}
+function delRec(id){
+  if(!confirm("确定删除这条记录吗？")) return;
+  save(load().filter(function(r){return r.id!==id;}));
+  localStorage.removeItem("lf_msgs_"+id);
+  closeModal(); renderList(); renderStat();
+}
+function editRec(id){
+  var r = load().find(function(x){return x.id===id;});
+  editingId = id; closeModal();
+  go("pub", document.querySelectorAll(".tabs button")[1]);
+  setType(r.type);
+  document.getElementById("pName").value = r.name;
+  document.getElementById("pCat").value = r.cat;
+  document.getElementById("pDate").value = r.date;
+  document.getElementById("pLoc").value = r.loc;
+  document.getElementById("pDesc").value = r.desc||"";
+  if(r.photo){ curPhoto = r.photo; var th=document.getElementById("pThumb"); th.src=r.photo; th.style.display=""; }
+}
+function closeModal(){ document.getElementById("modal").classList.remove("show"); editingId=null; }
+
+/* ===== 统计 ===== */
+function renderStat(){
+  var recs = load();
+  var done = recs.filter(function(r){return r.state==="done";}).length;
+  document.getElementById("sTotal").textContent = recs.length;
+  document.getElementById("sDone").textContent = done;
+  document.getElementById("sOpen").textContent = recs.length - done;
+  document.getElementById("sRate").textContent = recs.length ? Math.round(done*100/recs.length)+"%" : "0%";
+  var byCat = {};
+  recs.forEach(function(r){ byCat[r.cat]=(byCat[r.cat]||0)+1; });
+  var max = Math.max(1, Math.max.apply(null, Object.keys(byCat).map(function(k){return byCat[k];}).concat([0])));
+  document.getElementById("sBars").innerHTML = Object.keys(byCat).length ?
+    Object.keys(byCat).map(function(k){
+      return '<div class="bar-row"><span class="name">'+k+'</span><div style="flex:1;background:var(--mint);border-radius:99px"><div class="bar" style="width:'+(byCat[k]*100/max)+'%"></div></div><span class="n">'+byCat[k]+'</span></div>';
+    }).join("") : '<div class="tip" style="margin-top:8px">还没有数据，去发布第一条吧</div>';
+}
+
+/* ===== 管理 ===== */
+function adminLogin(){
+  if(document.getElementById("admPwd").value === ADMIN_PWD){
+    isAdmin = true;
+    document.getElementById("adminLogin").style.display = "none";
+    document.getElementById("adminPanel").style.display = "";
+  }else{ alert("密码不对哦"); }
+}
+function adminLogout(){
+  isAdmin = false;
+  document.getElementById("adminLogin").style.display = "";
+  document.getElementById("adminPanel").style.display = "none";
+}
+
+function esc(s){ return (s||"").replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+/* ===== 初始化 ===== */
 (function(){
-  var KEY = 'kd_orders_v1';
-  var listEl = document.getElementById('list');
-  var emptyEl = document.getElementById('empty');
-  var countEl = document.getElementById('count');
-  var searchEl = document.getElementById('search');
-  var toastEl = document.getElementById('toast');
-  var toastTimer = null;
-
-  // 单号前缀 → 快递公司
-  var COMS = [
-    [/^SF/i, '顺丰速运'],
-    [/^JD/i, '京东物流'],
-    [/^JT/i, '极兔速递'],
-    [/^YTO|^YT\d/i, '圆通速递'],
-    [/^ZTO/i, '中通快递'],
-    [/^STO/i, '申通快递'],
-    [/^YD/i, '韵达快递'],
-    [/^DE|^DBL/i, '德邦快递'],
-    [/^EMS/i, 'EMS'],
-    [/^YZ/i, '邮政包裹'],
-    [/^TD/i, '天天快递'],
-    [/^ZJS/i, '宅急送']
-  ];
-  function detectCom(num){
-    for (var i = 0; i < COMS.length; i++){
-      if (COMS[i][0].test(num)) return COMS[i][1];
-    }
-    return '自动识别';
-  }
-  function queryUrl(num){
-    return 'https://www.kuaidi100.com/chaxun?nu=' + encodeURIComponent(num);
-  }
-
-  function load(){
-    try { return JSON.parse(localStorage.getItem(KEY)) || []; }
-    catch(e){ return []; }
-  }
-  function save(orders){
-    localStorage.setItem(KEY, JSON.stringify(orders));
-  }
-
-  function showToast(msg){
-    toastEl.textContent = msg;
-    toastEl.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 1600);
-  }
-
-  function esc(s){
-    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  }
-
-  function render(){
-    var orders = load();
-    var q = (searchEl.value || '').trim().toLowerCase();
-    var shown = orders.filter(function(o){
-      if (!q) return true;
-      return o.num.toLowerCase().indexOf(q) >= 0 || (o.com || '').toLowerCase().indexOf(q) >= 0;
-    });
-    countEl.textContent = orders.length ? orders.length + ' 个' : '';
-    emptyEl.style.display = orders.length ? 'none' : 'block';
-    if (!shown.length && orders.length){
-      listEl.innerHTML = '<div class="empty">没有匹配的订单</div>';
-      return;
-    }
-    var html = '';
-    for (var i = shown.length - 1; i >= 0; i--){
-      var o = shown[i];
-      html += '<div class="order">'
-        + '<div class="info">'
-        + '<div class="num">' + esc(o.num) + '</div>'
-        + '<div class="meta"><span class="tag">' + esc(o.com) + '</span><span>' + esc(o.time) + '</span></div>'
-        + '</div>'
-        + '<div class="acts">'
-        + '<button class="btn-q" data-q="' + esc(o.num) + '">查物流</button>'
-        + '<button class="btn-x" data-c="' + esc(o.num) + '">复制</button>'
-        + '<button class="btn-x" data-d="' + esc(o.num) + '">删除</button>'
-        + '</div></div>';
-    }
-    listEl.innerHTML = html;
-  }
-
-  function addOrders(){
-    var raw = document.getElementById('input').value;
-    var tokens = raw.split(/[\s,，;；、]+/).map(function(s){ return s.trim(); }).filter(Boolean);
-    if (!tokens.length){ showToast('先粘贴单号哦'); return; }
-    var orders = load();
-    var added = 0, dup = 0;
-    tokens.forEach(function(t){
-      if (!/^[A-Za-z0-9_-]{5,30}$/.test(t)){ return; }
-      if (orders.some(function(o){ return o.num === t; })){ dup++; return; }
-      orders.push({ num: t, com: detectCom(t), time: new Date().toLocaleString('zh-CN', {hour12:false}) });
-      added++;
-    });
-    save(orders);
-    document.getElementById('input').value = '';
-    render();
-    if (added) showToast('已添加 ' + added + ' 个订单' + (dup ? '，跳过重复 ' + dup + ' 个' : ''));
-    else if (dup) showToast('都是重复单号');
-    else showToast('单号格式不对，检查一下');
-  }
-
-  document.getElementById('addBtn').addEventListener('click', addOrders);
-  document.getElementById('clearInputBtn').addEventListener('click', function(){
-    document.getElementById('input').value = '';
-  });
-  document.getElementById('clearAllBtn').addEventListener('click', function(){
-    if (!load().length) return;
-    if (confirm('确定清空全部订单吗？')){ save([]); render(); showToast('已清空'); }
-  });
-  searchEl.addEventListener('input', render);
-  document.getElementById('input').addEventListener('keydown', function(e){
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) addOrders();
-  });
-
-  listEl.addEventListener('click', function(e){
-    var t = e.target;
-    var q = t.getAttribute && t.getAttribute('data-q');
-    var c = t.getAttribute && t.getAttribute('data-c');
-    var d = t.getAttribute && t.getAttribute('data-d');
-    if (q){
-      window.open(queryUrl(q), '_blank');
-    } else if (c){
-      (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject())
-        .then(function(){ showToast('已复制'); })
-        .catch(function(){
-          var ta = document.createElement('textarea');
-          ta.value = c; document.body.appendChild(ta); ta.select();
-          document.execCommand('copy'); document.body.removeChild(ta); showToast('已复制');
-        });
-    } else if (d){
-      var orders = load().filter(function(o){ return o.num !== d; });
-      save(orders); render(); showToast('已删除');
-    }
-  });
-
-  render();
+  var sel = document.getElementById("pCat");
+  CATS.forEach(function(c){ var o=document.createElement("option"); o.value=c; o.textContent=c; sel.appendChild(o); });
+  var f = document.getElementById("fCat");
+  CATS.forEach(function(c){ var o=document.createElement("option"); o.value=c; o.textContent=c; f.appendChild(o); });
+  document.getElementById("pDate").value = new Date().toISOString().slice(0,10);
+  renderList();
 })();
 </script>
 </body>
