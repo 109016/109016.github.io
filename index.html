@@ -14,16 +14,16 @@
   .wrap { padding:14px; max-width:640px; margin:0 auto; }
   .channels { display:flex; gap:12px; margin-top:14px; }
   .channel { flex:1; border:1px solid #e0f2fe; border-radius:14px; padding:16px 10px; color:#0f172a; font-size:16px; font-weight:600; cursor:pointer; background:#fff; }
-  .channel small { display:block; font-size:11px; font-weight:400; color:#94a3b8; margin-top:4px; }
-  .ch-found { background:#fed7aa; border-color:#fdba74; }
-  .ch-lost { background:#bfdbfe; border-color:#93c5fd; }
+  .channel small { display:block; font-size:11px; font-weight:400; color:rgba(255,255,255,.85); margin-top:4px; }
+  .ch-found { background:#f97316; border-color:#f97316; color:#fff; }
+  .ch-lost { background:#2563eb; border-color:#2563eb; color:#fff; }
   .card { background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:16px; margin-top:14px; }
   .card h2 { font-size:15px; margin-bottom:12px; display:flex; align-items:center; gap:6px; }
   .stats { display:flex; gap:10px; }
   .stat { flex:1; text-align:center; border-radius:12px; padding:12px 4px; }
-  .stat b { font-size:20px; display:block; }
-  .stat span { font-size:11px; color:#64748b; }
-  .s1{background:#bae6fd;} .s2{background:#fed7aa;} .s3{background:#bfdbfe;} .s4{background:#a7f3d0;}
+  .stat b { font-size:20px; display:block; color:#fff; }
+  .stat span { font-size:11px; color:rgba(255,255,255,.9); }
+  .s1{background:#0ea5e9;} .s2{background:#f97316;} .s3{background:#2563eb;} .s4{background:#10b981;}
   label { display:block; font-size:13px; color:#334155; margin:10px 0 4px; font-weight:500; }
   input,select,textarea { width:100%; border:1px solid #94a3b8; border-radius:10px; padding:10px 12px; font-size:16px; background:#fff; font-family:inherit; }
   input:focus,select:focus,textarea:focus { outline:none; border-color:#0ea5e9; }
@@ -242,7 +242,8 @@ async function askAI(messages, maxtok){
   bumpAICount();
   if (!res.ok) throw new Error(res.status===402 ? "NO_BALANCE" : "HTTP "+res.status);
   const j = await res.json();
-  return j.choices[0].message.content.trim();
+  const msg = j.choices[0].message || {};
+  return ((msg.content || "").trim() || (msg.reasoning || ""));
 }
 
 function compressPhoto(file, cb){
@@ -267,7 +268,10 @@ async function aiMatch(rec){
   ], 3000);
   const m = out.match(/\[[\s\S]*\]/);
   if (!m) return [];
-  return JSON.parse(m[0]).filter(x=>x && cands.some(c=>c.id===x.id)).slice(0,3);
+  return JSON.parse(m[0])
+    .map(x=>({ ...x, id:String(x.id||"").replace(/^#\s*/,"").trim() }))
+    .filter(x=>x && x.id && cands.some(c=>c.id===x.id))
+    .slice(0,3);
 }
 
 async function doPublish(){
