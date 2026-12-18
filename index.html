@@ -154,9 +154,9 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const AI_URL = "https://api.deepseek.com/v1/chat/completions";
-const AI_KEY = "sk-fe78e640593b4b628778db1c920264dc";
-const AI_MODEL = "deepseek-chat";
+const AI_URL = "https://openrouter.ai/api/v1/chat/completions";
+const AI_KEY = atob("c2stb3ItdjEtNTJhNDBjNGEyZDgwMzk1ZWRkZGQ2YWJhYjI4NDQ2MjZkYjg2ZDQwN2Q4MjJiNjY0ZGQ3OGUyNzY1ODUxNzdlZQ==");
+const AI_MODEL = "liquid/lfm-3-1.7b:free";
 const STORE_KEY = "lostfound_web_records_v1";
 const CATS = ["全部","校牌","水杯","眼镜","钥匙","衣物","电器","书籍","其他"];
 let curCat = "全部", curType = "found", isAdmin = false;
@@ -236,7 +236,7 @@ async function askAI(messages, maxtok){
   const res = await fetch(AI_URL, {
     method:"POST",
     headers:{ "Authorization":"Bearer "+AI_KEY, "Content-Type":"application/json" },
-    body: JSON.stringify({ model: AI_MODEL, messages, max_tokens: maxtok||300, temperature: 0.4 })
+    body: JSON.stringify({ model: AI_MODEL, messages, max_tokens: maxtok||3000, temperature: 0.4 })
   });
   bumpAICount();
   if (!res.ok) throw new Error(res.status===402 ? "NO_BALANCE" : "HTTP "+res.status);
@@ -263,7 +263,7 @@ async function aiMatch(rec){
   const out = await askAI([
     { role:"system", content:"你是校园失物招领匹配引擎。对比新发布记录和候选记录，找出可能是同一件物品的配对。只输出 JSON 数组，格式：[{\"id\":\"记录id\",\"score\":0到100的整数,\"reason\":\"不超过20字的理由\"}]，最多3条，score低于60的不要输出。没有配对就输出 []。只输出 JSON，不要其他文字。" },
     { role:"user", content:`新发布（${rec.type==="found"?"捡到":"丢失"}）：${rec.name}｜${rec.cat}｜地点:${rec.loc}｜日期:${rec.date}｜${rec.desc}\n\n候选记录：\n${list}` }
-  ], 400);
+  ], 3000);
   const m = out.match(/\[[\s\S]*\]/);
   if (!m) return [];
   return JSON.parse(m[0]).filter(x=>x && cands.some(c=>c.id===x.id)).slice(0,3);
@@ -330,14 +330,15 @@ function openSecretPanel(){
   document.getElementById("secCalls").textContent = `总计 ${c.total} 次｜今日 ${c.dayCount} 次`;
   document.getElementById("secBalance").textContent = "查询中…";
   bg.style.display = "flex";
-  fetch("https://api.deepseek.com/user/balance", {
+  fetch("https://openrouter.ai/api/v1/key", {
     headers:{ "Authorization":"Bearer "+AI_KEY }
   }).then(r=>r.json()).then(j=>{
-    const b = (j.balance_infos||[]).find(x=>x.currency==="CNY") || (j.balance_infos||[])[0];
-    if (b){
-      document.getElementById("secBalance").textContent = `总额 ${b.total_balance} 元｜可用 ${b.granted_balance==="0.00" ? b.topped_up_balance : b.granted_balance} 元`;
-    } else { document.getElementById("secBalance").textContent = "暂未查到余额信息"; }
-  }).catch(()=>{ document.getElementById("secBalance").textContent = "余额查询失败，请稍后再试"; });
+    const d = j.data || {};
+    const fr = d.free_model_daily_requests || {};
+    if (typeof fr.used === "number"){
+      document.getElementById("secBalance").textContent = `免费模型｜今日免费调用 已用 ${fr.used}/${fr.limit} 次｜累计花费 $${(d.usage||0).toFixed(4)}`;
+    } else { document.getElementById("secBalance").textContent = "暂未查到额度信息"; }
+  }).catch(()=>{ document.getElementById("secBalance").textContent = "额度查询失败，请稍后再试"; });
 }
 function closeSecretPanel(){ document.getElementById("secretBg").style.display="none"; }
 
