@@ -1,70 +1,347 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>失物回家 · 校园失物招领</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>失物回家 · 校园失物招领 AI 匹配平台</title>
 <style>
-  * { margin:0; padding:0; box-sizing:border-box; }
-  body {
-    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-    min-height:100vh; display:flex; align-items:center; justify-content:center;
-    background:linear-gradient(160deg,#e0f2fe 0%,#f0f9ff 45%,#ecfeff 100%);
-    padding:24px;
-  }
-  .card {
-    width:100%; max-width:400px; background:#fff; border-radius:28px;
-    padding:36px 28px; text-align:center;
-    box-shadow:0 20px 60px rgba(14,116,144,.12);
-  }
-  .logo {
-    width:84px; height:84px; margin:0 auto 18px; border-radius:26px;
-    background:linear-gradient(135deg,#38bdf8,#22d3ee);
-    display:flex; align-items:center; justify-content:center;
-    box-shadow:0 10px 24px rgba(56,189,248,.35);
-  }
-  .logo span { font-size:42px; }
-  h1 { font-size:24px; color:#0f172a; letter-spacing:.5px; }
-  .sub { margin-top:8px; font-size:14px; color:#64748b; line-height:1.6; }
-  .feats { margin:24px 0 28px; text-align:left; }
-  .feat {
-    display:flex; align-items:center; gap:10px;
-    padding:10px 14px; margin-bottom:8px;
-    background:#f8fafc; border-radius:14px; font-size:13px; color:#334155;
-  }
-  .feat b { color:#0ea5e9; }
-  .go {
-    display:block; width:100%; padding:16px 0; border:none; border-radius:18px;
-    background:linear-gradient(135deg,#0ea5e9,#06b6d4); color:#fff;
-    font-size:17px; font-weight:700; letter-spacing:1px; cursor:pointer;
-    box-shadow:0 8px 20px rgba(14,165,233,.35);
-    transition:transform .15s; text-decoration:none;
-  }
-  .go:active { transform:scale(.97); }
-  .hint { margin-top:14px; font-size:12px; color:#94a3b8; line-height:1.6; display:none; }
-  .tip { margin-top:16px; font-size:11px; color:#cbd5e1; }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; background:#f2f9f7; color:#1f2937; padding-bottom:90px; }
+  header { background:linear-gradient(135deg,#0d9488 0%,#10b981 60%,#34d399 100%); color:#fff; padding:18px 16px 22px; border-radius:0 0 22px 22px; box-shadow:0 4px 14px rgba(13,148,136,.25); }
+  header h1 { font-size:20px; display:flex; align-items:center; gap:8px; }
+  header p { font-size:12px; opacity:.9; margin-top:4px; }
+  .wrap { padding:14px; max-width:640px; margin:0 auto; }
+  .channels { display:flex; gap:12px; margin-top:-34px; }
+  .channel { flex:1; border:none; border-radius:16px; padding:16px 10px; color:#fff; font-size:16px; font-weight:600; cursor:pointer; box-shadow:0 6px 14px rgba(0,0,0,.12); }
+  .channel small { display:block; font-size:11px; font-weight:400; opacity:.85; margin-top:4px; }
+  .ch-found { background:linear-gradient(135deg,#f97316,#fb923c); }
+  .ch-lost { background:linear-gradient(135deg,#2563eb,#3b82f6); }
+  .card { background:#fff; border-radius:16px; padding:16px; margin-top:14px; box-shadow:0 2px 8px rgba(0,0,0,.05); }
+  .card h2 { font-size:15px; margin-bottom:12px; display:flex; align-items:center; gap:6px; }
+  .stats { display:flex; gap:10px; }
+  .stat { flex:1; text-align:center; border-radius:12px; padding:12px 4px; }
+  .stat b { font-size:20px; display:block; }
+  .stat span { font-size:11px; color:#6b7280; }
+  .s1{background:#e0f2f1;} .s2{background:#fff7ed;} .s3{background:#eff6ff;} .s4{background:#ecfdf5;}
+  label { display:block; font-size:13px; color:#374151; margin:10px 0 4px; font-weight:500; }
+  input,select,textarea { width:100%; border:1.5px solid #d1d5db; border-radius:10px; padding:10px 12px; font-size:14px; background:#fafafa; font-family:inherit; }
+  input:focus,select:focus,textarea:focus { outline:none; border-color:#14b8a6; background:#fff; }
+  textarea { resize:vertical; min-height:64px; }
+  .btn { border:none; border-radius:12px; padding:12px 16px; font-size:15px; font-weight:600; cursor:pointer; width:100%; margin-top:12px; }
+  .btn-primary { background:linear-gradient(135deg,#0d9488,#10b981); color:#fff; }
+  .btn-ghost { background:#e6f7f4; color:#0d9488; }
+  .btn-danger { background:#fee2e2; color:#dc2626; }
+  .ai-box { border-radius:12px; padding:12px; margin-top:12px; font-size:13px; line-height:1.6; display:none; }
+  .ai-ok { background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; }
+  .ai-warn { background:#fffbeb; border:1px solid #fde68a; color:#92400e; }
+  .ai-err { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; }
+  .match-card { border:1.5px solid #99f6e4; background:#f0fdfa; border-radius:12px; padding:10px 12px; margin-top:8px; font-size:13px; }
+  .match-card b { color:#0d9488; }
+  .toolbar { display:flex; gap:8px; margin-top:14px; }
+  .toolbar input { flex:1; }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding:10px 0 2px; }
+  .chip { border:none; background:#fff; border-radius:999px; padding:6px 13px; font-size:12.5px; color:#374151; white-space:nowrap; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  .chip.on { background:#0d9488; color:#fff; }
+  .rec { background:#fff; border-radius:14px; padding:12px 14px; margin-top:10px; box-shadow:0 1px 5px rgba(0,0,0,.05); }
+  .rec-top { display:flex; align-items:center; gap:8px; }
+  .tag { font-size:11px; color:#fff; border-radius:6px; padding:2px 7px; font-weight:600; }
+  .tag-found { background:#f97316; } .tag-lost { background:#2563eb; }
+  .tag-done { background:#10b981; } .tag-wait { background:#9ca3af; }
+  .rec h3 { font-size:15px; flex:1; }
+  .rec .meta { font-size:12.5px; color:#6b7280; margin-top:6px; line-height:1.7; }
+  .rec .ops { display:flex; gap:8px; margin-top:10px; }
+  .rec .ops button { flex:1; border:none; border-radius:9px; padding:8px 0; font-size:13px; font-weight:600; cursor:pointer; }
+  .thumb { width:100%; max-height:150px; object-fit:cover; border-radius:10px; margin-top:8px; }
+  .empty { text-align:center; color:#9ca3af; font-size:13px; padding:26px 0; }
+  .foot { text-align:center; font-size:11px; color:#9ca3af; margin-top:20px; }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:50; }
+  .modal { background:#fff; border-radius:16px; padding:22px; width:86%; max-width:340px; text-align:center; }
+  .modal input { margin-top:12px; text-align:center; }
+  .toast { position:fixed; left:50%; bottom:110px; transform:translateX(-50%); background:#1f2937; color:#fff; padding:9px 18px; border-radius:999px; font-size:13px; display:none; z-index:60; }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid #0d9488; border-top-color:transparent; border-radius:50%; animation:sp 1s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  .admin-link { position:absolute; top:16px; right:14px; font-size:12px; color:rgba(255,255,255,.85); background:rgba(255,255,255,.18); border:none; border-radius:999px; padding:5px 12px; cursor:pointer; }
 </style>
 </head>
 <body>
-<div class="card">
-  <div class="logo"><span>🎒</span></div>
-  <h1>失物回家</h1>
-  <p class="sub">校园失物招领 AI 匹配平台<br>捡到不慌 · 丢失不愁 · 智能配对</p>
-  <div class="feats">
-    <div class="feat">📦 <span><b>双通道发布</b>：我捡到了 / 我丢了，拍照上传</span></div>
-    <div class="feat">🤝 <span><b>AI 智能配对</b>：自动发现可能是同一件的记录</span></div>
-    <div class="feat">💬 <span><b>留言联系</b>：看板统计，归还进度一目了然</span></div>
+<header style="position:relative">
+  <div class="wrap" style="padding:0">
+    <h1>🎒 失物回家</h1>
+    <p>捡到物品 · 丢失物品 · AI 智能配对</p>
   </div>
-  <a class="go" id="goBtn" href="leopards://platformapi/startapp?appId=20002117&target=flashAppDetail&fullUrl=https%3A%2F%2Fagi-static.lingguang.com%2Fapp-shell.html%3Fhtml_url%3Dhttps%253A%252F%252Frender.lingguangcontent.com%252Fp%252Flingguang%252F0a-6b23e93a8b267112187f2c6d%252Findex.html&source=custom">🚀 进入「校园失物招领」</a>
-  <p class="hint" id="hint">没有跳转？请把本页链接发到<b>灵光 App</b> 里打开，再点上面的按钮即可进入。</p>
-  <p class="tip">数据保存在灵光闪应用中，安全可靠</p>
+  <button class="admin-link" onclick="openAdmin()">管理</button>
+</header>
+
+<div class="wrap">
+  <div class="channels">
+    <button class="channel ch-found" onclick="openForm('found')">📦 我捡到了<small>拍下照片，帮它回家</small></button>
+    <button class="channel ch-lost" onclick="openForm('lost')">🔍 我丢了<small>描述清楚，更快找回</small></button>
+  </div>
+
+  <div class="card">
+    <h2>📊 数据看板</h2>
+    <div class="stats">
+      <div class="stat s1"><b id="stTotal">0</b><span>发布总数</span></div>
+      <div class="stat s2"><b id="stFound">0</b><span>捡到</span></div>
+      <div class="stat s3"><b id="stLost">0</b><span>丢失</span></div>
+      <div class="stat s4"><b id="stRate">0%</b><span>归还率</span></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <input id="searchBox" placeholder="搜索物品名称、地点、描述…" oninput="renderList()">
+  </div>
+  <div class="chips" id="chips"></div>
+
+  <div id="list"></div>
+
+  <div class="foot">数据保存在本设备浏览器中 · 上海市张堰第二中学 许航</div>
 </div>
+
+<!-- 发布弹层 -->
+<div class="modal-bg" id="formBg">
+  <div class="modal" style="text-align:left;max-width:420px;max-height:88vh;overflow:auto;">
+    <h2 id="formTitle" style="font-size:17px;">发布</h2>
+    <label>物品名称 *</label><input id="fName" placeholder="例如：蓝色保温杯">
+    <label>分类 *</label>
+    <select id="fCat">
+      <option value="校牌">校牌</option><option value="水杯">水杯</option><option value="眼镜">眼镜</option>
+      <option value="钥匙">钥匙</option><option value="衣物">衣物</option><option value="电器">电器</option>
+      <option value="书籍">书籍</option><option value="其他">其他</option>
+    </select>
+    <label>描述 *</label><textarea id="fDesc" placeholder="颜色、特征、里面有什么东西…"></textarea>
+    <label>地点 *</label><input id="fLoc" placeholder="例如：操场看台 / 体育馆">
+    <label>日期 *</label><input id="fDate" type="date">
+    <label>联系方式</label><input id="fContact" placeholder="班级 + 姓名，例如：初一（1）班 许航">
+    <label>照片（可选）</label><input id="fPhoto" type="file" accept="image/*" style="font-size:12px;">
+    <button class="btn btn-primary" onclick="doPublish()">确认发布</button>
+    <button class="btn btn-danger" onclick="closeForm()">取消</button>
+  </div>
+</div>
+
+<!-- 配对结果弹层 -->
+<div class="modal-bg" id="matchBg">
+  <div class="modal" style="text-align:left;max-width:420px;max-height:88vh;overflow:auto;">
+    <h2 style="font-size:17px;">🤝 发现疑似配对！</h2>
+    <p style="font-size:12px;color:#9ca3af;margin-top:4px;">AI 觉得下面这些历史记录可能和刚发布的这条是同一件物品，请线下核对后联系对方：</p>
+    <div id="matchBody"></div>
+    <div style="font-size:11px;color:#9ca3af;margin-top:8px;">AI 结果仅供参考，以实际核对为准</div>
+    <button class="btn btn-primary" onclick="document.getElementById('matchBg').style.display='none'">我知道了</button>
+  </div>
+</div>
+
+<!-- 管理员弹层 -->
+<div class="modal-bg" id="secretBg">
+  <div class="modal">
+    <h3>🔧 隐藏面板</h3>
+    <p style="font-size:13px;color:#6b7280;margin-top:10px">AI 调用次数（本机）</p>
+    <p id="secCalls" style="font-size:15px;font-weight:600">—</p>
+    <p style="font-size:13px;color:#6b7280;margin-top:10px">AI 账户余额</p>
+    <p id="secBalance" style="font-size:15px;font-weight:600">—</p>
+    <button class="btn btn-primary" onclick="closeSecretPanel()">关闭</button>
+  </div>
+</div>
+
+<div class="modal-bg" id="adminBg">
+  <div class="modal">
+    <h2 style="font-size:16px;">🔐 管理员模式</h2>
+    <input id="adminPwd" type="password" placeholder="请输入教师密码">
+    <button class="btn btn-primary" onclick="adminLogin()">进入</button>
+    <button class="btn btn-danger" onclick="document.getElementById('adminBg').style.display='none'">取消</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
 <script>
-  var jumped = false;
-  document.getElementById("goBtn").addEventListener("click", function(){
-    jumped = true;
-    setTimeout(function(){ if(!document.hidden) document.getElementById("hint").style.display = "block"; }, 1500);
+const AI_URL = "https://api.deepseek.com/v1/chat/completions";
+const AI_KEY = "sk-fe78e640593b4b628778db1c920264dc";
+const AI_MODEL = "deepseek-chat";
+const STORE_KEY = "lostfound_web_records_v1";
+const CATS = ["全部","校牌","水杯","眼镜","钥匙","衣物","电器","书籍","其他"];
+let curCat = "全部", curType = "found", isAdmin = false;
+
+function load(){ try { return JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch(e){ return []; } }
+function save(d){ localStorage.setItem(STORE_KEY, JSON.stringify(d)); }
+function toast(t){ const el=document.getElementById("toast"); el.textContent=t; el.style.display="block"; setTimeout(()=>el.style.display="none",2200); }
+
+function renderStats(){
+  const d = load();
+  const done = d.filter(r=>r.status==="returned").length;
+  document.getElementById("stTotal").textContent = d.length;
+  document.getElementById("stFound").textContent = d.filter(r=>r.type==="found").length;
+  document.getElementById("stLost").textContent = d.filter(r=>r.type==="lost").length;
+  document.getElementById("stRate").textContent = d.length ? Math.round(done/d.length*100)+"%" : "0%";
+}
+
+function renderChips(){
+  const box = document.getElementById("chips");
+  box.innerHTML = CATS.map(c=>`<button class="chip ${c===curCat?'on':''}" onclick="setCat('${c}')">${c}</button>`).join("");
+}
+function setCat(c){ curCat=c; renderChips(); renderList(); }
+
+function renderList(){
+  const kw = document.getElementById("searchBox").value.trim();
+  let d = load().sort((a,b)=>b.createdAt-a.createdAt);
+  if (curCat!=="全部") d = d.filter(r=>r.cat===curCat);
+  if (kw) d = d.filter(r=>(r.name+r.desc+r.loc+(r.contact||"")).includes(kw));
+  const box = document.getElementById("list");
+  if (!d.length){ box.innerHTML = `<div class="empty">暂时没有符合条件的记录，点上面按钮发布一条吧～</div>`; return; }
+  box.innerHTML = d.map(r=>{
+    const tag = r.type==="found" ? '<span class="tag tag-found">捡到</span>' : '<span class="tag tag-lost">丢失</span>';
+    const st = r.status==="returned" ? '<span class="tag tag-done">已归还</span>' : '<span class="tag tag-wait">待认领</span>';
+    const ops = [];
+    if (r.status!=="returned") ops.push(`<button class="btn-ghost" style="margin-top:0" onclick="markDone('${r.id}')">✅ 标记已归还</button>`);
+    if (isAdmin) ops.push(`<button class="btn-danger" style="margin-top:0" onclick="delRec('${r.id}')">🗑 删除</button>`);
+    return `<div class="rec">
+      <div class="rec-top">${tag}<h3>${esc(r.name)}</h3>${st}</div>
+      <div class="meta">📂 ${esc(r.cat)} ｜ 📍 ${esc(r.loc)} ｜ 📅 ${esc(r.date)}<br>${esc(r.desc)}${r.contact?`<br>📮 ${esc(r.contact)}`:""}</div>
+      ${r.photo?`<img class="thumb" src="${r.photo}">`:""}
+      ${ops.length?`<div class="ops">${ops.join("")}</div>`:""}
+    </div>`;
+  }).join("");
+}
+function esc(s){ return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+
+function openForm(type){
+  curType = type;
+  document.getElementById("formTitle").textContent = type==="found" ? "📦 发布 · 我捡到了" : "🔍 发布 · 我丢了";
+  ["fName","fDesc","fLoc","fContact"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("fPhoto").value="";
+  document.getElementById("fDate").value = new Date().toISOString().slice(0,10);
+  document.getElementById("formBg").style.display="flex";
+}
+function closeForm(){ document.getElementById("formBg").style.display="none"; }
+
+function bumpAICount(){
+  try {
+    const today = new Date().toISOString().slice(0,10);
+    let s = JSON.parse(localStorage.getItem("lostfound_ai_calls_v1")||"{}");
+    if (s.day !== today) s = { day: today, dayCount: 0, total: s.total||0 };
+    s.total = (s.total||0) + 1;
+    s.dayCount = (s.dayCount||0) + 1;
+    s.day = today;
+    localStorage.setItem("lostfound_ai_calls_v1", JSON.stringify(s));
+  } catch(e){}
+}
+function getAICount(){
+  try {
+    const today = new Date().toISOString().slice(0,10);
+    const s = JSON.parse(localStorage.getItem("lostfound_ai_calls_v1")||"{}");
+    return { total: s.total||0, dayCount: s.day===today ? (s.dayCount||0) : 0 };
+  } catch(e){ return { total:0, dayCount:0 }; }
+}
+
+async function askAI(messages, maxtok){
+  const res = await fetch(AI_URL, {
+    method:"POST",
+    headers:{ "Authorization":"Bearer "+AI_KEY, "Content-Type":"application/json" },
+    body: JSON.stringify({ model: AI_MODEL, messages, max_tokens: maxtok||300, temperature: 0.4 })
   });
+  bumpAICount();
+  if (!res.ok) throw new Error(res.status===402 ? "NO_BALANCE" : "HTTP "+res.status);
+  const j = await res.json();
+  return j.choices[0].message.content.trim();
+}
+
+function compressPhoto(file, cb){
+  const img = new Image(), rd = new FileReader();
+  rd.onload = () => { img.onload = () => {
+    const max = 480, sc = Math.min(1, max/Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    cb(c.toDataURL("image/jpeg", 0.6));
+  }; img.src = rd.result; };
+  rd.readAsDataURL(file);
+}
+
+async function aiMatch(rec){
+  const cands = load().filter(r=>r.id!==rec.id && r.type!==rec.type && r.status!=="returned").slice(0,40);
+  if (!cands.length) return [];
+  const list = cands.map(r=>`#${r.id} ${r.name}｜${r.cat}｜地点:${r.loc}｜日期:${r.date}｜${r.desc}`).join("\n");
+  const out = await askAI([
+    { role:"system", content:"你是校园失物招领匹配引擎。对比新发布记录和候选记录，找出可能是同一件物品的配对。只输出 JSON 数组，格式：[{\"id\":\"记录id\",\"score\":0到100的整数,\"reason\":\"不超过20字的理由\"}]，最多3条，score低于60的不要输出。没有配对就输出 []。只输出 JSON，不要其他文字。" },
+    { role:"user", content:`新发布（${rec.type==="found"?"捡到":"丢失"}）：${rec.name}｜${rec.cat}｜地点:${rec.loc}｜日期:${rec.date}｜${rec.desc}\n\n候选记录：\n${list}` }
+  ], 400);
+  const m = out.match(/\[[\s\S]*\]/);
+  if (!m) return [];
+  return JSON.parse(m[0]).filter(x=>x && cands.some(c=>c.id===x.id)).slice(0,3);
+}
+
+async function doPublish(){
+  const name=document.getElementById("fName").value.trim(), desc=document.getElementById("fDesc").value.trim(),
+        loc=document.getElementById("fLoc").value.trim(), date=document.getElementById("fDate").value,
+        cat=document.getElementById("fCat").value, contact=document.getElementById("fContact").value.trim();
+  if (!name || !desc || !loc || !date){ toast("带 * 的都要填好才能发布哦"); return; }
+  const rec = { id:"r"+Date.now(), type:curType, name, cat, desc, loc, date, contact, status:"waiting", createdAt:Date.now(), photo:null };
+  const file = document.getElementById("fPhoto").files[0];
+  const publish = (photo) => {
+    if (photo) rec.photo = photo;
+    const d = load(); d.push(rec); save(d);
+    closeForm(); renderStats(); renderList(); toast("发布成功！");
+    runMatch(rec);
+  };
+  if (file) compressPhoto(file, publish); else publish(null);
+}
+
+async function runMatch(rec){
+  toast("🤖 AI 正在比对历史记录…");
+  try {
+    const matches = await aiMatch(rec);
+    if (!matches.length){ toast("AI 比对完成：暂时没有发现疑似配对"); return; }
+    const all = load();
+    const cards = matches.map(m=>{
+      const t = all.find(r=>r.id===m.id); if (!t) return "";
+      return `<div class="match-card">🎯 <b>${m.score}% 相似</b>：${esc(t.type==="found"?"捡到":"丢失")}的「${esc(t.name)}」｜${esc(t.loc)}｜${esc(t.date)}<br><span style="color:#6b7280">AI 理由：${esc(m.reason)}</span></div>`;
+    }).join("");
+    document.getElementById("matchBody").innerHTML = cards;
+    document.getElementById("matchBg").style.display = "flex";
+  } catch(e){ toast(e && e.message==="NO_BALANCE" ? "AI 额度用完了，需要充值后才能配对哦" : "AI 比对没成功，可能是网络问题，下次发布时会再试"); }
+}
+
+function markDone(id){
+  const d = load(); const r = d.find(x=>x.id===id);
+  if (r){ r.status="returned"; save(d); renderStats(); renderList(); toast("已标记为归还，太棒了！"); }
+}
+function delRec(id){
+  if (!confirm("确定彻底删除这条记录吗？删除后无法恢复。")) return;
+  save(load().filter(x=>x.id!==id));
+  renderStats(); renderList(); toast("已删除");
+}
+
+function openAdmin(){ document.getElementById("adminPwd").value=""; document.getElementById("adminBg").style.display="flex"; }
+function adminLogin(){
+  const pwd = document.getElementById("adminPwd").value;
+  if (pwd === "LG"){
+    document.getElementById("adminPwd").value="";
+    document.getElementById("adminBg").style.display="none";
+    openSecretPanel();
+  } else if (pwd === "Xh20140525"){
+    isAdmin = true;
+    document.getElementById("adminBg").style.display="none";
+    renderList(); toast("管理员模式已开启，可删除记录");
+  } else { toast("密码不对哦"); }
+}
+
+function openSecretPanel(){
+  const bg = document.getElementById("secretBg");
+  const c = getAICount();
+  document.getElementById("secCalls").textContent = `总计 ${c.total} 次｜今日 ${c.dayCount} 次`;
+  document.getElementById("secBalance").textContent = "查询中…";
+  bg.style.display = "flex";
+  fetch("https://api.deepseek.com/user/balance", {
+    headers:{ "Authorization":"Bearer "+AI_KEY }
+  }).then(r=>r.json()).then(j=>{
+    const b = (j.balance_infos||[]).find(x=>x.currency==="CNY") || (j.balance_infos||[])[0];
+    if (b){
+      document.getElementById("secBalance").textContent = `总额 ${b.total_balance} 元｜可用 ${b.granted_balance==="0.00" ? b.topped_up_balance : b.granted_balance} 元`;
+    } else { document.getElementById("secBalance").textContent = "暂未查到余额信息"; }
+  }).catch(()=>{ document.getElementById("secBalance").textContent = "余额查询失败，请稍后再试"; });
+}
+function closeSecretPanel(){ document.getElementById("secretBg").style.display="none"; }
+
+renderChips(); renderStats(); renderList();
 </script>
 </body>
 </html>
