@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0b0f14">
+<title>迹寻 TrackLab · 智能目标追踪</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #11171e;
+    --panel-2: #151c24;
+    --line: #252d37;
+    --line-soft: #1c242d;
+    --text: #f1f4f6;
+    --muted: #89939f;
+    --subtle: #5e6975;
+    --accent: #c9f45b;
+    --accent-dark: #1d270e;
+    --cyan: #67dbe7;
+    --warning: #ffbd66;
+    --danger: #ff7e73;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { color-scheme: dark; scroll-behavior: smooth; }
+  body {
+    min-width: 320px;
+    background:
+      radial-gradient(circle at 12% -10%, rgba(115, 153, 76, .08), transparent 26%),
+      var(--bg);
+    color: var(--text);
+    font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; }
+  button { color: inherit; }
+  button, a, input { -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+  .topbar {
+    height: 70px;
+    border-bottom: 1px solid var(--line-soft);
+    display: flex;
+    align-items: center;
+    padding: 0 32px;
+    gap: 32px;
+    background: rgba(11, 15, 20, .88);
+    backdrop-filter: blur(18px);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--text); }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: #11170a;
+    display: grid; place-items: center; box-shadow: 0 0 28px rgba(201, 244, 91, .12);
+  }
+  .brand-mark .icon { width: 22px; height: 22px; stroke-width: 2.1; }
+  .brand-name { font-size: 17px; font-weight: 760; letter-spacing: .08em; }
+  .brand-name small { font-size: 10px; color: var(--muted); font-weight: 600; letter-spacing: .18em; display: block; margin-top: 1px; }
+  .nav { display: flex; align-items: center; gap: 26px; margin-left: 20px; }
+  .nav a, .nav button {
+    color: var(--muted); text-decoration: none; font-size: 13px; background: none; border: 0; cursor: pointer;
+    transition: color .2s;
+  }
+  .nav a:hover, .nav button:hover { color: var(--text); }
+  .nav .active { color: var(--text); position: relative; }
+  .nav .active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -25px; height: 2px; background: var(--accent); }
+  .local-badge { margin-left: auto; display: flex; align-items: center; gap: 8px; color: #a8b1bb; font-size: 12px; }
+  .pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(201,244,91,.08); }
+  .container { width: min(1420px, calc(100% - 56px)); margin: 0 auto; padding: 34px 0 28px; }
+  .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+  .eyebrow { font-size: 10px; letter-spacing: .2em; color: var(--accent); font-weight: 700; margin-bottom: 9px; }
+  h1 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -.04em; line-height: 1.2; font-weight: 720; }
+  .heading-sub { color: var(--muted); font-size: 13px; margin-top: 9px; line-height: 1.6; }
+  .steps { display: flex; align-items: center; gap: 10px; padding-bottom: 3px; }
+  .step { display: flex; align-items: center; gap: 7px; color: var(--subtle); font-size: 11px; white-space: nowrap; }
+  .step b { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); font-size: 10px; font-weight: 600; }
+  .step.active { color: #d7dee4; }
+  .step.active b { color: #172008; border-color: var(--accent); background: var(--accent); }
+  .step-line { width: 20px; height: 1px; background: var(--line); }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 304px; gap: 18px; align-items: start; }
+  .viewer-column { min-width: 0; display: grid; gap: 18px; }
+  .stage-card, .trace-card, .control-card { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 16px; overflow: hidden; }
+  .stage-shell { position: relative; background: #070a0e; overflow: hidden; }
+  #stageCanvas { width: 100%; display: block; aspect-ratio: 16 / 9; touch-action: none; cursor: crosshair; user-select: none; }
+  .stage-top { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+  .source-pill, .track-pill {
+    display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 6px 10px; border-radius: 7px;
+    background: rgba(8, 12, 16, .74); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(10px);
+    color: #dce3e8; font-size: 10px; letter-spacing: .06em; font-weight: 650;
+  }
+  .source-pill .icon { width: 13px; height: 13px; color: var(--accent); }
+  .track-pill { color: #c6cfd7; letter-spacing: 0; }
+  .track-pill.tracking { color: var(--accent); border-color: rgba(201,244,91,.25); }
+  .track-pill.lost { color: var(--warning); border-color: rgba(255,189,102,.3); }
+  .track-pill .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .stage-hint {
+    position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); pointer-events: none;
+    display: flex; align-items: center; gap: 8px; white-space: nowrap; color: rgba(236,242,245,.8);
+    background: rgba(6,10,13,.7); border: 1px solid rgba(255,255,255,.09); border-radius: 8px; padding: 8px 12px;
+    font-size: 11px; backdrop-filter: blur(8px); transition: opacity .25s;
+  }
+  .stage-hint .icon { width: 14px; height: 14px; color: var(--accent); }
+  .stage-hint.hidden { opacity: 0; }
+  .playback-bar { height: 56px; display: flex; align-items: center; padding: 0 15px; gap: 10px; border-top: 1px solid var(--line-soft); }
+  .icon-btn {
+    width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #b4bec7;
+    display: grid; place-items: center; cursor: pointer; transition: .18s;
+  }
+  .icon-btn:hover { background: #202832; color: var(--text); }
+  .play-btn { background: var(--accent); color: #131b08; }
+  .play-btn:hover { background: #d7ff70; color: #131b08; }
+  .timecode { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); margin: 0 5px; min-width: 74px; }
+  .bar-separator { height: 18px; width: 1px; background: var(--line); margin: 0 2px; }
+  .text-btn {
+    border: 0; background: transparent; color: #9ba6b0; font-size: 11px; display: inline-flex; align-items: center;
+    justify-content: center; gap: 6px; cursor: pointer; padding: 7px 9px; border-radius: 7px; transition: .18s;
+  }
+  .text-btn:hover { color: var(--text); background: #1b232c; }
+  .text-btn .icon { width: 14px; height: 14px; }
+  .playback-spacer { flex: 1; }
+  .trace-card { scroll-margin-top: 90px; }
+  .panel-head { min-height: 57px; display: flex; align-items: center; padding: 0 18px; border-bottom: 1px solid var(--line-soft); gap: 12px; }
+  .panel-title { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 650; }
+  .panel-title .icon { color: var(--accent); width: 16px; height: 16px; }
+  .panel-sub { font-size: 10px; color: var(--subtle); margin-left: 4px; }
+  .panel-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+  .trace-wrap { position: relative; height: 210px; background: #0c1218; }
+  #traceCanvas { width: 100%; height: 100%; display: block; }
+  .trace-empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center; }
+  .trace-empty .icon { width: 25px; height: 25px; color: #46515c; margin-bottom: 9px; }
+  .trace-empty p { color: #626f7a; font-size: 11px; line-height: 1.8; }
+  .trace-legend { display: flex; gap: 18px; align-items: center; padding: 11px 18px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-line { width: 17px; height: 2px; background: var(--accent); border-radius: 2px; }
+  .legend-dot { width: 6px; height: 6px; border: 1px solid #9aa5af; border-radius: 50%; }
+  .trace-coords { margin-left: auto; font-variant-numeric: tabular-nums; color: #7d8993; }
+  .sidebar { display: grid; gap: 14px; }
+  .control-card { padding: 18px; }
+  .control-title { font-size: 12px; font-weight: 650; display: flex; align-items: center; gap: 8px; margin-bottom: 15px; }
+  .control-title .icon { width: 15px; height: 15px; color: #8e9aa5; }
+  .control-title .mini-tag { margin-left: auto; font-size: 9px; color: #697580; font-weight: 500; letter-spacing: .08em; }
+  .source-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .source-btn {
+    min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: #151c23; padding: 11px 4px 9px;
+    display: grid; place-items: center; gap: 7px; color: #939fa9; font-size: 10px; cursor: pointer; transition: .18s;
+  }
+  .source-btn .icon { width: 18px; height: 18px; }
+  .source-btn:hover { color: var(--text); border-color: #46515e; }
+  .source-btn.active { background: var(--accent-dark); border-color: rgba(201,244,91,.38); color: var(--accent); }
+  .source-note { color: var(--subtle); font-size: 10px; line-height: 1.6; margin-top: 11px; }
+  .target-empty { border: 1px dashed #303a44; border-radius: 11px; padding: 17px 12px; text-align: center; }
+  .target-empty .target-symbol { width: 35px; height: 35px; display: grid; place-items: center; margin: 0 auto 9px; border-radius: 10px; background: #1a222b; color: #707d88; }
+  .target-empty p { font-size: 11px; color: #88949e; }
+  .target-empty small { display: block; font-size: 9px; color: #56616c; margin-top: 5px; }
+  .target-info { display: none; }
+  .target-info.visible { display: block; }
+  .target-empty.hidden { display: none; }
+  .target-name-row { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
+  .target-color { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: #172008; display: grid; place-items: center; }
+  .target-color .icon { width: 18px; height: 18px; }
+  .target-name { background: transparent; border: 0; border-bottom: 1px solid transparent; color: var(--text); font-size: 12px; font-weight: 650; width: 100%; padding: 4px 0; }
+  .target-name:focus { border-bottom-color: var(--accent); outline: none; }
+  .target-id { color: var(--subtle); font-size: 9px; margin-top: 2px; }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line-soft); border-radius: 10px; overflow: hidden; }
+  .stat { padding: 11px 12px; background: #121920; }
+  .stat:nth-child(odd) { border-right: 1px solid var(--line-soft); }
+  .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line-soft); }
+  .stat label { display: block; font-size: 9px; color: #68747f; margin-bottom: 5px; }
+  .stat strong { font-size: 17px; font-weight: 580; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .stat strong small { font-size: 9px; color: #78848f; font-weight: 500; margin-left: 3px; letter-spacing: 0; }
+  .confidence { margin-top: 13px; }
+  .confidence-label { display: flex; justify-content: space-between; color: #7c8893; font-size: 9px; margin-bottom: 7px; }
+  .confidence-track { height: 4px; border-radius: 4px; background: #242d36; overflow: hidden; }
+  #confidenceFill { width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .15s; }
+  .setting-row { margin-top: 16px; }
+  .setting-label { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #a1abb4; margin-bottom: 10px; }
+  .setting-value { color: #6f7b86; font-size: 10px; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; height: 3px; appearance: none; background: #2a333d; border-radius: 3px; display: block; cursor: pointer; }
+  input[type="range"]::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); border: 3px solid #1b2410; box-shadow: 0 0 0 1px var(--accent); }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; margin-top: 17px; color: #a1abb4; font-size: 11px; }
+  .switch { position: relative; width: 31px; height: 18px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 20px; background: #303943; cursor: pointer; transition: .2s; }
+  .switch span::after { content: ""; position: absolute; width: 12px; height: 12px; top: 3px; left: 3px; background: #a1abb4; border-radius: 50%; transition: .2s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(13px); background: #1a230d; }
+  .reset-btn {
+    width: 100%; margin-top: 18px; border: 1px solid #36414b; background: transparent; border-radius: 9px; padding: 10px;
+    color: #a4afb8; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px; transition: .18s;
+  }
+  .reset-btn:hover { color: var(--text); border-color: #64717d; background: #171f27; }
+  .reset-btn .icon { width: 14px; height: 14px; }
+  .privacy-note { display: flex; gap: 9px; padding: 4px 5px; color: #5f6b76; font-size: 10px; line-height: 1.65; }
+  .privacy-note .icon { width: 14px; height: 14px; margin-top: 1px; }
+  .footer { display: flex; justify-content: space-between; gap: 20px; color: #4f5a64; font-size: 10px; margin-top: 24px; padding: 0 2px; }
+  .footer span:last-child { letter-spacing: .08em; }
+  .modal-bg { position: fixed; inset: 0; z-index: 60; background: rgba(3,6,9,.76); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 20px; }
+  .modal-bg.open { display: flex; }
+  .modal { width: min(460px, 100%); border: 1px solid #2b3540; border-radius: 18px; background: #121920; padding: 26px; box-shadow: 0 30px 80px rgba(0,0,0,.4); }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 21px; }
+  .modal h2 { font-size: 18px; }
+  .guide-step { display: flex; gap: 13px; margin-top: 18px; }
+  .guide-num { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: 0 0 auto; background: var(--accent-dark); color: var(--accent); font-size: 11px; font-weight: 700; }
+  .guide-step h3 { font-size: 12px; margin-bottom: 5px; }
+  .guide-step p { color: var(--muted); font-size: 11px; line-height: 1.7; }
+  .primary-btn { width: 100%; border: 0; border-radius: 9px; background: var(--accent); color: #162006; padding: 11px; margin-top: 24px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .toast { position: fixed; z-index: 80; left: 50%; bottom: 28px; transform: translate(-50%, 14px); background: #edf3f5; color: #182027; border-radius: 9px; padding: 11px 17px; font-size: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.3); opacity: 0; pointer-events: none; transition: .22s; max-width: calc(100% - 32px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #videoInput { display: none; }
+  #sourceVideo { display: none; }
+  @media (max-width: 1080px) {
+    .workspace { grid-template-columns: minmax(0, 1fr) 275px; }
+    .steps { display: none; }
+    .container { width: min(100% - 36px, 1200px); }
+  }
+  @media (max-width: 820px) {
+    .topbar { padding: 0 20px; height: 62px; }
+    .nav { display: none; }
+    .local-badge { font-size: 10px; }
+    .container { width: calc(100% - 28px); padding-top: 25px; }
+    .workspace { grid-template-columns: 1fr; }
+    .sidebar { grid-template-columns: 1fr 1fr; align-items: start; }
+    .privacy-note { grid-column: 1 / -1; }
+    .stage-top { top: 11px; left: 11px; right: 11px; }
+    .stage-hint { bottom: 12px; }
+  }
+  @media (max-width: 560px) {
+    .brand-name { font-size: 15px; }
+    .local-badge span:last-child { display: none; }
+    .page-heading { margin-bottom: 18px; }
+    .heading-sub { font-size: 11px; max-width: 290px; }
+    .sidebar { grid-template-columns: 1fr; }
+    .trace-wrap { height: 190px; }
+    .panel-sub { display: none; }
+    .playback-bar { padding: 0 9px; gap: 5px; }
+    .timecode { min-width: 64px; font-size: 10px; margin: 0 2px; }
+    .text-btn { padding: 7px 6px; }
+    .text-btn span.optional { display: none; }
+    .footer { flex-direction: column; gap: 6px; }
+    .stage-hint { font-size: 10px; padding: 7px 9px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-target" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 5 13 3h-2L9.5 5H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4.5Z"/><circle cx="12" cy="12.5" r="4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 6 9 6-9 6V6Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" stroke-width="3"/></symbol>
+  <symbol id="i-demo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 9 5 3-5 3V9Z"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h3a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3h1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m-4-4 4 4 4-4M5 20h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><path d="M9 9h6v6H9z"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h3m4 0h9"/><circle cx="16" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 7M4 4v6h6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 6v4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+
+<header class="topbar">
+  <a class="brand" href="tracker.html" aria-label="迹寻 TrackLab 首页">
+    <span class="brand-mark"><svg class="icon"><use href="#i-target"/></svg></span>
+    <span class="brand-name">迹寻<small>TRACKLAB</small></span>
+  </a>
+  <nav class="nav" aria-label="主导航">
+    <a class="active" href="#workspace">追踪工作台</a>
+    <a href="#trajectory">运动轨迹</a>
+    <button id="guideBtn" type="button">使用指南</button>
+  </nav>
+  <div class="local-badge"><span class="pulse-dot"></span><span>本地视觉引擎</span><span>· 画面无需上传</span></div>
+</header>
+
+<main class="container" id="workspace">
+  <section class="page-heading">
+    <div>
+      <div class="eyebrow">VISUAL OBJECT TRACKING</div>
+      <h1>框住目标，让运动有迹可循。</h1>
+      <p class="heading-sub">在画面中拖拽框选任意物体，智能锁定并持续记录它的每一步移动。</p>
+    </div>
+    <div class="steps" aria-label="使用步骤">
+      <div class="step active"><b>01</b>导入画面</div><span class="step-line"></span>
+      <div class="step active"><b>02</b>框选目标</div><span class="step-line"></span>
+      <div class="step" id="stepTrack"><b>03</b>自动追踪</div>
+    </div>
+  </section>
+
+  <div class="workspace">
+    <div class="viewer-column">
+      <section class="stage-card" aria-label="目标追踪画面">
+        <div class="stage-shell" id="stageShell">
+          <canvas id="stageCanvas" width="960" height="540" aria-label="在画面上按住并拖动以框选目标"></canvas>
+          <div class="stage-top">
+            <div class="source-pill"><svg class="icon"><use href="#i-demo"/></svg><span id="sourceLabel">示例画面</span></div>
+            <div class="track-pill" id="trackPill"><span class="dot"></span><span id="trackStatus">等待框选</span></div>
+          </div>
+          <div class="stage-hint" id="stageHint"><svg class="icon"><use href="#i-mouse"/></svg><span>在移动物体上按住并拖出一个框</span></div>
+        </div>
+        <div class="playback-bar">
+          <button class="icon-btn play-btn" id="playBtn" type="button" aria-label="暂停"><svg class="icon"><use id="playIcon" href="#i-pause"/></svg></button>
+          <span class="timecode" id="timecode">00:00:00</span>
+          <span class="bar-separator"></span>
+          <button class="text-btn" id="reselectBtn" type="button"><svg class="icon"><use href="#i-box"/></svg><span>重新框选</span></button>
+          <div class="playback-spacer"></div>
+          <button class="text-btn" id="clearTopBtn" type="button"><svg class="icon"><use href="#i-trash"/></svg><span class="optional">清空轨迹</span></button>
+        </div>
+      </section>
+
+      <section class="trace-card" id="trajectory" aria-label="运动轨迹">
+        <div class="panel-head">
+          <div class="panel-title"><svg class="icon"><use href="#i-route"/></svg>运动轨迹</div>
+          <span class="panel-sub" id="pointCount">0 个采样点</span>
+          <div class="panel-actions">
+            <button class="text-btn" id="exportBtn" type="button"><svg class="icon"><use href="#i-download"/></svg><span>导出图像</span></button>
+          </div>
+        </div>
+        <div class="trace-wrap">
+          <canvas id="traceCanvas"></canvas>
+          <div class="trace-empty" id="traceEmpty">
+            <div><svg class="icon"><use href="#i-route"/></svg><p>轨迹将在这里实时绘制<br>先在上方画面中框选一个目标</p></div>
+          </div>
+        </div>
+        <div class="trace-legend">
+          <span class="legend-item"><i class="legend-line"></i>移动路径</span>
+          <span class="legend-item"><i class="legend-dot"></i>起始位置</span>
+          <span class="trace-coords" id="coords">X — &nbsp; Y —</span>
+        </div>
+      </section>
+    </div>
+
+    <aside class="sidebar">
+      <section class="control-card">
+        <h2 class="control-title"><svg class="icon"><use href="#i-upload"/></svg>画面来源<span class="mini-tag">INPUT</span></h2>
+        <div class="source-grid">
+          <button class="source-btn" id="uploadBtn" type="button"><svg class="icon"><use href="#i-upload"/></svg><span>上传视频</span></button>
+          <button class="source-btn" id="cameraBtn" type="button"><svg class="icon"><use href="#i-camera"/></svg><span>摄像头</span></button>
+          <button class="source-btn active" id="demoBtn" type="button"><svg class="icon"><use href="#i-demo"/></svg><span>示例画面</span></button>
+        </div>
+        <p class="source-note" id="sourceNote">示例已就绪，直接在画面中框选橙色运动物体。</p>
+        <input type="file" id="videoInput" accept="video/*">
+        <video id="sourceVideo" muted playsinline loop></video>
+      </section>
+
+      <section class="control-card">
+        <h2 class="control-title"><svg class="icon"><use href="#i-target"/></svg>目标状态<span class="mini-tag">OBJECT 01</span></h2>
+        <div class="target-empty" id="targetEmpty">
+          <div class="target-symbol"><svg class="icon"><use href="#i-box"/></svg></div>
+          <p>尚未锁定目标</p><small>拖拽框选后开始自动追踪</small>
+        </div>
+        <div class="target-info" id="targetInfo">
+          <div class="target-name-row">
+            <span class="target-color"><svg class="icon"><use href="#i-target"/></svg></span>
+            <div style="flex:1;min-width:0"><input class="target-name" id="targetName" value="运动目标 01" aria-label="目标名称"><div class="target-id">本地特征模板 · 持续匹配中</div></div>
+          </div>
+          <div class="stats-grid">
+            <div class="stat"><label>追踪时长</label><strong id="durationStat">0.0<small>s</small></strong></div>
+            <div class="stat"><label>移动距离</label><strong id="distanceStat">0<small>px</small></strong></div>
+            <div class="stat"><label>当前速度</label><strong id="speedStat">0<small>px/s</small></strong></div>
+            <div class="stat"><label>处理帧率</label><strong id="fpsStat">0<small>fps</small></strong></div>
+          </div>
+          <div class="confidence">
+            <div class="confidence-label"><span>匹配置信度</span><span id="confidenceText">—</span></div>
+            <div class="confidence-track"><div id="confidenceFill"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="control-card">
+        <h2 class="control-title"><svg class="icon"><use href="#i-sliders"/></svg>追踪设置<span class="mini-tag">CONTROL</span></h2>
+        <div class="setting-row">
+          <label class="setting-label" for="thresholdRange">识别灵敏度<span class="setting-value" id="thresholdValue">65%</span></label>
+          <input type="range" id="thresholdRange" min="20" max="90" value="65">
+        </div>
+        <div class="setting-row">
+          <label class="setting-label" for="widthRange">轨迹线条粗细<span class="setting-value" id="widthValue">4 px</span></label>
+          <input type="range" id="widthRange" min="2" max="9" value="4">
+        </div>
+        <label class="switch-row">平滑跟随<span class="switch"><input type="checkbox" id="smoothToggle" checked><span></span></span></label>
+        <label class="switch-row">显示运动轨迹<span class="switch"><input type="checkbox" id="pathToggle" checked><span></span></span></label>
+        <button class="reset-btn" id="resetBtn" type="button"><svg class="icon"><use href="#i-reset"/></svg>取消追踪并重新框选</button>
+      </section>
+
+      <div class="privacy-note"><svg class="icon"><use href="#i-lock"/></svg><span>所有识别与计算均在你的浏览器中完成。视频和轨迹数据不会发送到任何服务器。</span></div>
+    </aside>
+  </div>
+
+  <footer class="footer"><span>迹寻 TrackLab · 轻量级视觉目标追踪工具</span><span>SELECT. TRACK. VISUALIZE.</span></footer>
+</main>
+
+<div class="modal-bg" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+  <div class="modal">
+    <div class="modal-head"><h2 id="guideTitle">三步开始目标追踪</h2><button class="icon-btn" id="closeGuideBtn" type="button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <div class="guide-step"><span class="guide-num">01</span><div><h3>选择画面来源</h3><p>上传本地视频、调用设备摄像头，或直接使用内置示例画面。</p></div></div>
+    <div class="guide-step"><span class="guide-num">02</span><div><h3>按住并拖拽框选</h3><p>用鼠标或手指框住需要追踪的物体。框选范围尽量贴合目标，避开过多背景。</p></div></div>
+    <div class="guide-step"><span class="guide-num">03</span><div><h3>自动锁定并记录轨迹</h3><p>松开手指后开始追踪。下方会实时绘制二维运动路径，也可以导出为图片。</p></div></div>
+    <button class="primary-btn" id="startGuideBtn" type="button">开始框选</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const stage = $("stageCanvas");
+  const ctx = stage.getContext("2d");
+  const frame = document.createElement("canvas");
+  const fctx = frame.getContext("2d", { willReadFrequently: true });
+  const demo = document.createElement("canvas");
+  const dctx = demo.getContext("2d");
+  const trace = $("traceCanvas");
+  const tctx = trace.getContext("2d");
+  const video = $("sourceVideo");
+  const SAMPLE = 12;
+  const SAMPLE_COUNT = SAMPLE * SAMPLE;
+
+  let sourceType = "demo";
+  let sourceReady = false;
+  let playing = true;
+  let selecting = false;
+  let selection = null;
+  let tracking = false;
+  let trackBox = null;
+  let template = null;
+  let confidence = 0;
+  let lostFrames = 0;
+  let path = [];
+  let totalDistance = 0;
+  let speed = 0;
+  let trackStartedAt = 0;
+  let lastPathAt = 0;
+  let lastTrackAt = 0;
+  let lastTickAt = performance.now();
+  let lastStatAt = 0;
+  let demoTime = 0;
+  let elapsedBeforeDemo = 0;
+  let velocity = { x: 0, y: 0 };
+  let fps = 0;
+  let fpsFrames = 0;
+  let fpsWindowAt = performance.now();
+  let stream = null;
+  let videoUrl = null;
+  let toastTimer = null;
+  let animationId = 0;
+  let threshold = .65;
+  let traceWidth = 4;
+  let smoothTracking = true;
+  let showPath = true;
+  let trackSequence = 0;
+
+  function toast(message) {
+    clearTimeout(toastTimer);
+    $("toast").textContent = message;
+    $("toast").classList.add("show");
+    toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2400);
+  }
+
+  function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+  function formatTime(seconds) {
+    const s = Math.max(0, Math.floor(seconds));
+    return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(v => String(v).padStart(2, "0")).join(":");
+  }
+
+  function setSourceUI(type, label, note) {
+    ["upload", "camera", "demo"].forEach(name => $(name + "Btn").classList.toggle("active", name === type));
+    $("sourceLabel").textContent = label;
+    $("sourceNote").textContent = note;
+    $("sourceLabel").previousElementSibling.querySelector("use").setAttribute("href", type === "camera" ? "#i-camera" : type === "upload" ? "#i-upload" : "#i-demo");
+  }
+
+  function setPlaying(value) {
+    playing = value;
+    if (sourceType === "video" && sourceReady) {
+      if (value) video.play().catch(() => {});
+      else video.pause();
+    }
+    $("playIcon").setAttribute("href", value ? "#i-pause" : "#i-play");
+    $("playBtn").setAttribute("aria-label", value ? "暂停" : "播放");
+  }
+
+  function stopMedia() {
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+    }
+    video.pause();
+    video.srcObject = null;
+    if (videoUrl) {
+      URL.revokeObjectURL(videoUrl);
+      videoUrl = null;
+    }
+    video.removeAttribute("src");
+    video.load();
+  }
+
+  function configureFrame(width, height) {
+    const scale = Math.min(960 / width, 620 / height, 1);
+    const w = Math.max(2, Math.round(width * scale));
+    const h = Math.max(2, Math.round(height * scale));
+    [stage, frame].forEach(canvas => { canvas.width = w; canvas.height = h; });
+    stage.style.aspectRatio = `${w} / ${h}`;
+  }
+
+  function resetTracking(keepMessage = false) {
+    tracking = false;
+    trackBox = null;
+    template = null;
+    confidence = 0;
+    lostFrames = 0;
+    velocity = { x: 0, y: 0 };
+    path = [];
+    totalDistance = 0;
+    speed = 0;
+    trackStartedAt = 0;
+    $("targetEmpty").classList.remove("hidden");
+    $("targetInfo").classList.remove("visible");
+    $("trackPill").className = "track-pill";
+    $("trackStatus").textContent = "等待框选";
+    $("stageHint").classList.remove("hidden");
+    $("stepTrack").classList.remove("active");
+    $("confidenceFill").style.width = "0";
+    $("confidenceText").textContent = "—";
+    updateStats();
+    drawTrace();
+    if (!keepMessage) toast("已取消追踪，可以重新框选目标");
+  }
+
+  function useDemo() {
+    stopMedia();
+    resetTracking(true);
+    sourceType = "demo";
+    configureFrame(960, 540);
+    demo.width = 960;
+    demo.height = 540;
+    demoTime = 0;
+    elapsedBeforeDemo = 0;
+    drawDemo(0);
+    fctx.drawImage(demo, 0, 0);
+    sourceReady = true;
+    setSourceUI("demo", "示例画面", "示例已就绪，直接在画面中框选橙色运动物体。");
+    setPlaying(true);
+  }
+
+  function drawDemo(time) {
+    const w = demo.width, h = demo.height;
+    const bg = dctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, "#192833");
+    bg.addColorStop(.52, "#111c25");
+    bg.addColorStop(1, "#0b1118");
+    dctx.fillStyle = bg;
+    dctx.fillRect(0, 0, w, h);
+
+    dctx.fillStyle = "rgba(124,174,186,.07)";
+    dctx.fillRect(0, 0, w, 155);
+    dctx.strokeStyle = "rgba(146,190,197,.08)";
+    dctx.lineWidth = 1;
+    for (let x = -w; x < w * 2; x += 70) {
+      dctx.beginPath(); dctx.moveTo(w / 2 + (x - w / 2) * .2, 155); dctx.lineTo(x, h); dctx.stroke();
+    }
+    for (let y = 175; y < h; y += 48) {
+      dctx.beginPath(); dctx.moveTo(0, y); dctx.lineTo(w, y); dctx.stroke();
+    }
+    dctx.fillStyle = "rgba(9,14,19,.45)";
+    dctx.fillRect(55, 80, 168, 78);
+    dctx.fillRect(741, 65, 142, 93);
+    dctx.strokeStyle = "rgba(159,198,201,.13)";
+    dctx.strokeRect(55.5, 80.5, 168, 78);
+    dctx.strokeRect(741.5, 65.5, 142, 93);
+    dctx.fillStyle = "rgba(184,210,211,.22)";
+    dctx.font = "600 12px ui-sans-serif, sans-serif";
+    dctx.fillText("MOTION CAPTURE / 01", 75, 112);
+    dctx.fillStyle = "rgba(184,210,211,.1)";
+    dctx.fillText("LOCAL VISION ENVIRONMENT", 75, 133);
+
+    drawDistractor(170 + Math.sin(time * .43) * 55, 335 + Math.cos(time * .62) * 48, 28, "#508e9f");
+    drawDistractor(785 + Math.cos(time * .38) * 40, 352 + Math.sin(time * .47) * 65, 34, "#726b9d");
+
+    const x = 480 + Math.cos(time * .62) * 310;
+    const y = 300 + Math.sin(time * .93) * 132;
+    const radius = 38 + Math.sin(time * .5) * 4;
+    dctx.save();
+    dctx.translate(x, y);
+    dctx.fillStyle = "rgba(0,0,0,.3)";
+    dctx.beginPath(); dctx.ellipse(7, radius + 20, radius * 1.05, 12, 0, 0, Math.PI * 2); dctx.fill();
+    dctx.shadowColor = "rgba(255,126,69,.35)";
+    dctx.shadowBlur = 30;
+    const ball = dctx.createRadialGradient(-12, -15, 4, 0, 0, radius);
+    ball.addColorStop(0, "#ffd29c");
+    ball.addColorStop(.35, "#ff9a57");
+    ball.addColorStop(1, "#e9512f");
+    dctx.fillStyle = ball;
+    dctx.beginPath(); dctx.arc(0, 0, radius, 0, Math.PI * 2); dctx.fill();
+    dctx.shadowBlur = 0;
+    dctx.strokeStyle = "rgba(99,34,24,.65)";
+    dctx.lineWidth = 3;
+    dctx.beginPath(); dctx.arc(0, 0, radius * .95, -.8, .8); dctx.stroke();
+    dctx.beginPath(); dctx.arc(0, 0, radius * .95, Math.PI - .8, Math.PI + .8); dctx.stroke();
+    dctx.beginPath(); dctx.moveTo(-radius, 0); dctx.bezierCurveTo(-12, -12, 12, 12, radius, 0); dctx.stroke();
+    dctx.fillStyle = "rgba(255,255,255,.78)";
+    dctx.beginPath(); dctx.arc(-13, -15, 6, 0, Math.PI * 2); dctx.fill();
+    dctx.restore();
+
+    dctx.fillStyle = "rgba(208,225,226,.28)";
+    dctx.font = "10px ui-monospace, monospace";
+    dctx.fillText("CAM 01", 20, h - 20);
+    dctx.textAlign = "right";
+    dctx.fillText("960 × 540  /  SYNTHETIC FEED", w - 20, h - 20);
+    dctx.textAlign = "left";
+  }
+
+  function drawDistractor(x, y, r, color) {
+    dctx.fillStyle = "rgba(0,0,0,.25)";
+    dctx.beginPath(); dctx.ellipse(x + 5, y + r + 12, r, 8, 0, 0, Math.PI * 2); dctx.fill();
+    dctx.fillStyle = color;
+    dctx.beginPath(); dctx.arc(x, y, r, 0, Math.PI * 2); dctx.fill();
+    dctx.fillStyle = "rgba(255,255,255,.18)";
+    dctx.beginPath(); dctx.arc(x - r * .3, y - r * .3, r * .25, 0, Math.PI * 2); dctx.fill();
+  }
+
+  function pointFromEvent(event) {
+    const rect = stage.getBoundingClientRect();
+    return {
+      x: clamp((event.clientX - rect.left) * stage.width / rect.width, 0, stage.width),
+      y: clamp((event.clientY - rect.top) * stage.height / rect.height, 0, stage.height)
+    };
+  }
+
+  function onPointerDown(event) {
+    if (!sourceReady || event.button > 0) return;
+    event.preventDefault();
+    stage.setPointerCapture(event.pointerId);
+    const point = pointFromEvent(event);
+    selection = { start: point, end: point, wasPlaying: playing };
+    selecting = true;
+    setPlaying(false);
+    tracking = false;
+    $("trackStatus").textContent = "正在框选";
+    $("trackPill").className = "track-pill";
+    $("stageHint").classList.add("hidden");
+  }
+
+  function onPointerMove(event) {
+    if (!selecting || !selection) return;
+    event.preventDefault();
+    selection.end = pointFromEvent(event);
+  }
+
+  function normalizedSelection() {
+    if (!selection) return null;
+    const a = selection.start, b = selection.end;
+    return {
+      x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
+      w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y)
+    };
+  }
+
+  function onPointerUp(event) {
+    if (!selecting) return;
+    selection.end = pointFromEvent(event);
+    const box = normalizedSelection();
+    selecting = false;
+    if (!box || box.w < 14 || box.h < 14) {
+      selection = null;
+      $("trackStatus").textContent = "等待框选";
+      $("stageHint").classList.remove("hidden");
+      setPlaying(selection ? selection.wasPlaying : true);
+      toast("框选范围太小，请按住拖动形成一个方框");
+      return;
+    }
+    beginTracking(box);
+    selection = null;
+    setPlaying(true);
+  }
+
+  function samplePatch(data, box, output, rgbOutput) {
+    const imageWidth = data.width;
+    let r = 0, g = 0, b = 0;
+    for (let sy = 0; sy < SAMPLE; sy++) {
+      const py = clamp(Math.floor(box.y + (sy + .5) / SAMPLE * box.h), 0, data.height - 1);
+      for (let sx = 0; sx < SAMPLE; sx++) {
+        const px = clamp(Math.floor(box.x + (sx + .5) / SAMPLE * box.w), 0, imageWidth - 1);
+        const pixel = (py * imageWidth + px) * 4;
+        const index = sy * SAMPLE + sx;
+        const red = data.data[pixel], green = data.data[pixel + 1], blue = data.data[pixel + 2];
+        output[index] = red * .299 + green * .587 + blue * .114;
+        r += red; g += green; b += blue;
+      }
+    }
+    if (rgbOutput) {
+      rgbOutput[0] = r / SAMPLE_COUNT;
+      rgbOutput[1] = g / SAMPLE_COUNT;
+      rgbOutput[2] = b / SAMPLE_COUNT;
+    }
+  }
+
+  function makeTemplate(data, box) {
+    const gray = new Float32Array(SAMPLE_COUNT);
+    const rgb = new Float32Array(3);
+    samplePatch(data, box, gray, rgb);
+    return { gray, rgb, normalized: normalize(gray) };
+  }
+
+  function normalize(gray) {
+    let mean = 0;
+    for (let i = 0; i < SAMPLE_COUNT; i++) mean += gray[i];
+    mean /= SAMPLE_COUNT;
+    let energy = 0;
+    const normalized = new Float32Array(SAMPLE_COUNT);
+    for (let i = 0; i < SAMPLE_COUNT; i++) {
+      normalized[i] = gray[i] - mean;
+      energy += normalized[i] * normalized[i];
+    }
+    return { values: normalized, energy: Math.sqrt(energy) || 1 };
+  }
+
+  const candidateGray = new Float32Array(SAMPLE_COUNT);
+  const candidateRgb = new Float32Array(3);
+  function matchScore(data, box) {
+    samplePatch(data, box, candidateGray, candidateRgb);
+    const normalized = normalize(candidateGray);
+    let dot = 0;
+    for (let i = 0; i < SAMPLE_COUNT; i++) dot += normalized.values[i] * template.normalized.values[i];
+    const ncc = Math.max(0, dot / (normalized.energy * template.normalized.energy));
+    const dr = candidateRgb[0] - template.rgb[0];
+    const dg = candidateRgb[1] - template.rgb[1];
+    const db = candidateRgb[2] - template.rgb[2];
+    const colorSimilarity = 1 - Math.min(1, Math.sqrt(dr * dr + dg * dg + db * db) / 300);
+    return ncc * .86 + colorSimilarity * .14;
+  }
+
+  function beginTracking(box) {
+    trackSequence++;
+    trackBox = { x: box.x, y: box.y, w: box.w, h: box.h };
+    const data = fctx.getImageData(0, 0, frame.width, frame.height);
+    template = makeTemplate(data, trackBox);
+    tracking = true;
+    confidence = 1;
+    lostFrames = 0;
+    velocity = { x: 0, y: 0 };
+    path = [{ x: box.x + box.w / 2, y: box.y + box.h / 2, time: performance.now() }];
+    totalDistance = 0;
+    speed = 0;
+    trackStartedAt = performance.now();
+    lastPathAt = performance.now();
+    lastTrackAt = 0;
+    $("targetEmpty").classList.add("hidden");
+    $("targetInfo").classList.add("visible");
+    $("targetName").value = "运动目标 " + String(trackSequence).padStart(2, "0");
+    $("trackStatus").textContent = "追踪中";
+    $("trackPill").className = "track-pill tracking";
+    $("stageHint").classList.add("hidden");
+    $("stepTrack").classList.add("active");
+    drawTrace();
+    updateStats();
+    toast("目标已锁定，正在自动追踪");
+  }
+
+  function trackFrame(now) {
+    if (!tracking || !trackBox || !template) return;
+    const data = fctx.getImageData(0, 0, frame.width, frame.height);
+    const w = frame.width, h = frame.height;
+    const previous = trackBox;
+    const oldCx = previous.x + previous.w / 2;
+    const oldCy = previous.y + previous.h / 2;
+    const predictionX = oldCx + velocity.x * .65;
+    const predictionY = oldCy + velocity.y * .65;
+    const radius = Math.min(Math.max(w, h) * .45, 65 + lostFrames * 8 + Math.hypot(velocity.x, velocity.y) * 2);
+    const step = Math.max(2, Math.round(Math.min(w, h) / 180));
+    const scales = trackSequence % 2 === 0 && lostFrames === 0 ? [1] : [1, .94, 1.06];
+    let best = { score: -1, box: previous };
+
+    for (const scale of scales) {
+      const bw = clamp(previous.w * scale, 8, w);
+      const bh = clamp(previous.h * scale, 8, h);
+      const minCx = bw / 2, maxCx = w - bw / 2;
+      const minCy = bh / 2, maxCy = h - bh / 2;
+      const startX = clamp(predictionX - radius, minCx, maxCx);
+      const endX = clamp(predictionX + radius, minCx, maxCx);
+      const startY = clamp(predictionY - radius, minCy, maxCy);
+      const endY = clamp(predictionY + radius, minCy, maxCy);
+      for (let cy = startY; cy <= endY; cy += step) {
+        for (let cx = startX; cx <= endX; cx += step) {
+          const box = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
+          const score = matchScore(data, box);
+          if (score > best.score) best = { score, box };
+        }
+      }
+    }
+
+    confidence = best.score;
+    if (best.score >= threshold * .72 || (lostFrames < 3 && best.score >= threshold * .58)) {
+      let next = best.box;
+      if (smoothTracking) {
+        const amount = .72;
+        const nextCx = oldCx + (next.x + next.w / 2 - oldCx) * amount;
+        const nextCy = oldCy + (next.y + next.h / 2 - oldCy) * amount;
+        next = {
+          x: nextCx - (previous.w + (next.w - previous.w) * .18) / 2,
+          y: nextCy - (previous.h + (next.h - previous.h) * .18) / 2,
+          w: previous.w + (next.w - previous.w) * .18,
+          h: previous.h + (next.h - previous.h) * .18
+        };
+      }
+      const cx = next.x + next.w / 2, cy = next.y + next.h / 2;
+      velocity = { x: cx - oldCx, y: cy - oldCy };
+      trackBox = next;
+      lostFrames = 0;
+      const last = path[path.length - 1];
+      const segment = last ? Math.hypot(cx - last.x, cy - last.y) : 0;
+      if (!last || segment > 1.2 || now - lastPathAt > 140) {
+        const dt = last ? Math.max(.02, (now - last.time) / 1000) : 0;
+        const instantaneousSpeed = dt ? segment / dt : 0;
+        speed = speed * .78 + instantaneousSpeed * .22;
+        totalDistance += segment;
+        path.push({ x: cx, y: cy, time: now });
+        if (path.length > 3500) path.shift();
+        lastPathAt = now;
+      }
+      if (best.score > .76) {
+        const current = new Float32Array(SAMPLE_COUNT);
+        samplePatch(data, trackBox, current, candidateRgb);
+        for (let i = 0; i < SAMPLE_COUNT; i++) template.gray[i] = template.gray[i] * .975 + current[i] * .025;
+        for (let i = 0; i < 3; i++) template.rgb[i] = template.rgb[i] * .98 + candidateRgb[i] * .02;
+        template.normalized = normalize(template.gray);
+      }
+      $("trackStatus").textContent = "追踪中";
+      $("trackPill").className = "track-pill tracking";
+    } else {
+      lostFrames++;
+      velocity.x *= .8;
+      velocity.y *= .8;
+      speed *= .85;
+      if (lostFrames > 3) {
+        $("trackStatus").textContent = "目标待定";
+        $("trackPill").className = "track-pill lost";
+      }
+    }
+  }
+
+  function drawStage() {
+    ctx.clearRect(0, 0, stage.width, stage.height);
+    ctx.drawImage(frame, 0, 0);
+    if (selecting && selection) {
+      const box = normalizedSelection();
+      ctx.fillStyle = "rgba(4,8,11,.45)";
+      ctx.fillRect(0, 0, stage.width, stage.height);
+      if (box.w > 0 && box.h > 0) ctx.drawImage(frame, box.x, box.y, box.w, box.h, box.x, box.y, box.w, box.h);
+      drawBox(box, "#c9f45b", false, "释放以锁定目标", 1);
+      return;
+    }
+    if (trackBox && (tracking || lostFrames > 0)) {
+      const color = lostFrames > 3 ? "#ffbd66" : "#c9f45b";
+      const label = lostFrames > 3 ? "正在重新定位" : `${$("targetName").value || "运动目标"}  ${Math.round(confidence * 100)}%`;
+      drawBox(trackBox, color, lostFrames > 3, label, confidence);
+    }
+  }
+
+  function drawBox(box, color, dashed, label) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.5, stage.width / 640);
+    ctx.setLineDash(dashed ? [7, 5] : []);
+    ctx.strokeRect(box.x, box.y, box.w, box.h);
+    ctx.setLineDash([]);
+    const corner = Math.min(16, box.w / 4, box.h / 4);
+    ctx.lineWidth = Math.max(2.5, stage.width / 400);
+    const points = [
+      [box.x, box.y, 1, 1], [box.x + box.w, box.y, -1, 1],
+      [box.x, box.y + box.h, 1, -1], [box.x + box.w, box.y + box.h, -1, -1]
+    ];
+    points.forEach(([x, y, sx, sy]) => {
+      ctx.beginPath(); ctx.moveTo(x + sx * corner, y); ctx.lineTo(x, y); ctx.lineTo(x, y + sy * corner); ctx.stroke();
+    });
+    if (label) {
+      const fontSize = Math.max(10, stage.width / 80);
+      ctx.font = `600 ${fontSize}px ui-sans-serif, sans-serif`;
+      const width = ctx.measureText(label).width + 16;
+      const height = fontSize + 12;
+      const y = box.y >= height + 6 ? box.y - height - 6 : box.y + 6;
+      ctx.fillStyle = "rgba(8,12,15,.84)";
+      ctx.fillRect(box.x, y, width, height);
+      ctx.fillStyle = color;
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, box.x + 8, y + height / 2 + .5);
+    }
+    ctx.restore();
+  }
+
+  function resizeTrace() {
+    const rect = trace.getBoundingClientRect();
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    trace.width = Math.round(rect.width * ratio);
+    trace.height = Math.round(rect.height * ratio);
+    tctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    drawTrace();
+  }
+
+  function drawTrace() {
+    const w = trace.clientWidth, h = trace.clientHeight;
+    if (!w || !h) return;
+    tctx.clearRect(0, 0, w, h);
+    tctx.fillStyle = "#0c1218";
+    tctx.fillRect(0, 0, w, h);
+    tctx.strokeStyle = "rgba(126,148,158,.07)";
+    tctx.lineWidth = 1;
+    for (let x = 20; x < w; x += 40) { tctx.beginPath(); tctx.moveTo(x + .5, 0); tctx.lineTo(x + .5, h); tctx.stroke(); }
+    for (let y = 20; y < h; y += 40) { tctx.beginPath(); tctx.moveTo(0, y + .5); tctx.lineTo(w, y + .5); tctx.stroke(); }
+
+    const scale = Math.min((w - 58) / frame.width, (h - 42) / frame.height);
+    const plotW = frame.width * scale, plotH = frame.height * scale;
+    const ox = (w - plotW) / 2, oy = (h - plotH) / 2;
+    tctx.fillStyle = "rgba(255,255,255,.012)";
+    tctx.fillRect(ox, oy, plotW, plotH);
+    tctx.strokeStyle = "rgba(127,148,159,.12)";
+    tctx.strokeRect(ox + .5, oy + .5, plotW - 1, plotH - 1);
+    tctx.fillStyle = "rgba(130,148,158,.32)";
+    tctx.font = "9px ui-monospace, monospace";
+    tctx.fillText("0,0", ox + 5, oy + 13);
+    tctx.textAlign = "right";
+    tctx.fillText(`${frame.width},${frame.height}`, ox + plotW - 5, oy + plotH - 7);
+    tctx.textAlign = "left";
+
+    $("traceEmpty").style.display = path.length ? "none" : "grid";
+    $("pointCount").textContent = `${path.length} 个采样点`;
+    if (!path.length) {
+      $("coords").innerHTML = "X — &nbsp; Y —";
+      return;
+    }
+    const points = path.map(p => ({ x: ox + p.x * scale, y: oy + p.y * scale }));
+    const current = points[points.length - 1];
+    $("coords").textContent = `X ${Math.round(path[path.length - 1].x)}   Y ${Math.round(path[path.length - 1].y)}`;
+
+    if (showPath) {
+      for (let i = 1; i < points.length; i++) {
+        const alpha = .12 + .78 * (i / points.length);
+        tctx.strokeStyle = `rgba(201,244,91,${alpha})`;
+        tctx.lineWidth = traceWidth;
+        tctx.lineCap = "round";
+        tctx.lineJoin = "round";
+        tctx.beginPath();
+        tctx.moveTo(points[i - 1].x, points[i - 1].y);
+        tctx.lineTo(points[i].x, points[i].y);
+        tctx.stroke();
+      }
+      const start = points[0];
+      tctx.fillStyle = "#0c1218";
+      tctx.strokeStyle = "rgba(220,231,235,.65)";
+      tctx.lineWidth = 1.5;
+      tctx.beginPath(); tctx.arc(start.x, start.y, 4, 0, Math.PI * 2); tctx.fill(); tctx.stroke();
+    }
+    tctx.fillStyle = "rgba(201,244,91,.13)";
+    tctx.beginPath(); tctx.arc(current.x, current.y, 11, 0, Math.PI * 2); tctx.fill();
+    tctx.fillStyle = "#c9f45b";
+    tctx.beginPath(); tctx.arc(current.x, current.y, 4, 0, Math.PI * 2); tctx.fill();
+  }
+
+  function updateStats() {
+    const active = tracking || trackStartedAt > 0;
+    const duration = active && trackStartedAt ? (performance.now() - trackStartedAt) / 1000 : 0;
+    $("durationStat").innerHTML = `${duration.toFixed(1)}<small>s</small>`;
+    $("distanceStat").innerHTML = `${Math.round(totalDistance)}<small>px</small>`;
+    $("speedStat").innerHTML = `${Math.round(speed)}<small>px/s</small>`;
+    $("fpsStat").innerHTML = `${Math.round(fps)}<small>fps</small>`;
+    const percent = active ? Math.round(clamp(confidence, 0, 1) * 100) : 0;
+    $("confidenceText").textContent = active ? percent + "%" : "—";
+    $("confidenceFill").style.width = percent + "%";
+    $("confidenceFill").style.background = lostFrames > 3 ? "var(--warning)" : "var(--accent)";
+  }
+
+  function tick(now) {
+    const delta = Math.min(.05, (now - lastTickAt) / 1000);
+    lastTickAt = now;
+    if (sourceReady && playing && !selecting) {
+      if (sourceType === "demo") {
+        demoTime += delta;
+        elapsedBeforeDemo += delta;
+        drawDemo(demoTime);
+        fctx.drawImage(demo, 0, 0, frame.width, frame.height);
+      } else if (video.readyState >= 2) {
+        fctx.drawImage(video, 0, 0, frame.width, frame.height);
+      }
+      if (tracking && now - lastTrackAt >= 32) {
+        trackFrame(now);
+        lastTrackAt = now;
+      }
+    }
+    drawStage();
+    drawTrace();
+    fpsFrames++;
+    if (now - fpsWindowAt >= 700) {
+      fps = fpsFrames * 1000 / (now - fpsWindowAt);
+      fpsFrames = 0;
+      fpsWindowAt = now;
+    }
+    if (now - lastStatAt > 180) {
+      updateStats();
+      const elapsed = sourceType === "demo" ? elapsedBeforeDemo : sourceType === "video" ? video.currentTime : (now - trackStartedAt) / 1000;
+      $("timecode").textContent = formatTime(elapsed || 0);
+      lastStatAt = now;
+    }
+    animationId = requestAnimationFrame(tick);
+  }
+
+  function clearPath() {
+    if (!path.length) { toast("当前还没有可清空的轨迹"); return; }
+    const current = path[path.length - 1];
+    path = tracking ? [{ ...current, time: performance.now() }] : [];
+    totalDistance = 0;
+    speed = 0;
+    drawTrace();
+    toast("运动轨迹已清空");
+  }
+
+  function exportTrace() {
+    if (!path.length) { toast("开始追踪后才能导出轨迹图像"); return; }
+    const output = document.createElement("canvas");
+    output.width = trace.width;
+    output.height = trace.height + 70;
+    const out = output.getContext("2d");
+    out.fillStyle = "#0c1218";
+    out.fillRect(0, 0, output.width, output.height);
+    out.drawImage(trace, 0, 70);
+    out.fillStyle = "#c9f45b";
+    out.font = "600 18px sans-serif";
+    out.fillText("迹寻 TrackLab / 运动轨迹", 22, 29);
+    out.fillStyle = "#83909a";
+    out.font = "11px sans-serif";
+    out.fillText(`${$("targetName").value} · ${path.length} 个采样点 · ${Math.round(totalDistance)} px`, 22, 51);
+    output.toBlob(blob => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `TrackLab-轨迹-${Date.now()}.png`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }, "image/png");
+  }
+
+  $("uploadBtn").addEventListener("click", () => $("videoInput").click());
+  $("videoInput").addEventListener("change", event => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith("video/")) { toast("请选择有效的视频文件"); return; }
+    stopMedia();
+    resetTracking(true);
+    sourceReady = false;
+    sourceType = "video";
+    videoUrl = URL.createObjectURL(file);
+    video.src = videoUrl;
+    video.onloadedmetadata = () => {
+      configureFrame(video.videoWidth, video.videoHeight);
+      sourceReady = true;
+      setSourceUI("upload", file.name.length > 24 ? file.name.slice(0, 22) + "…" : file.name, `已载入 ${file.name}，暂停画面可以更精确地框选目标。`);
+      setPlaying(true);
+      toast("视频已载入，请框选需要追踪的目标");
+    };
+    video.onerror = () => toast("视频读取失败，请尝试 MP4 或 WebM 格式");
+    event.target.value = "";
+  });
+
+  $("cameraBtn").addEventListener("click", async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast("当前浏览器不支持摄像头，请上传视频或使用示例");
+      return;
+    }
+    try {
+      const nextStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      stopMedia();
+      resetTracking(true);
+      stream = nextStream;
+      sourceType = "camera";
+      sourceReady = false;
+      video.srcObject = stream;
+      await video.play();
+      configureFrame(video.videoWidth || 1280, video.videoHeight || 720);
+      sourceReady = true;
+      setSourceUI("camera", "实时摄像头", "摄像头已连接，对准画面中的物体并拖拽框选。");
+      setPlaying(true);
+      toast("摄像头已开启，请框选目标");
+    } catch (error) {
+      toast("无法开启摄像头，请检查浏览器权限");
+    }
+  });
+
+  $("demoBtn").addEventListener("click", useDemo);
+  $("playBtn").addEventListener("click", () => {
+    if (!sourceReady) return;
+    setPlaying(!playing);
+  });
+  $("resetBtn").addEventListener("click", () => resetTracking());
+  $("reselectBtn").addEventListener("click", () => {
+    resetTracking(true);
+    toast("直接在画面上按住并拖动，即可重新框选");
+  });
+  $("clearTopBtn").addEventListener("click", clearPath);
+  $("exportBtn").addEventListener("click", exportTrace);
+  $("thresholdRange").addEventListener("input", event => {
+    threshold = Number(event.target.value) / 100;
+    $("thresholdValue").textContent = event.target.value + "%";
+  });
+  $("widthRange").addEventListener("input", event => {
+    traceWidth = Number(event.target.value);
+    $("widthValue").textContent = event.target.value + " px";
+  });
+  $("smoothToggle").addEventListener("change", event => { smoothTracking = event.target.checked; });
+  $("pathToggle").addEventListener("change", event => { showPath = event.target.checked; drawTrace(); });
+  stage.addEventListener("pointerdown", onPointerDown);
+  stage.addEventListener("pointermove", onPointerMove);
+  stage.addEventListener("pointerup", onPointerUp);
+  stage.addEventListener("pointercancel", () => {
+    if (!selecting) return;
+    const resume = selection && selection.wasPlaying;
+    selecting = false;
+    selection = null;
+    $("trackStatus").textContent = "等待框选";
+    $("stageHint").classList.remove("hidden");
+    setPlaying(Boolean(resume));
+  });
+
+  function closeGuide() { $("guideModal").classList.remove("open"); }
+  $("guideBtn").addEventListener("click", () => $("guideModal").classList.add("open"));
+  $("closeGuideBtn").addEventListener("click", closeGuide);
+  $("startGuideBtn").addEventListener("click", () => { closeGuide(); stage.scrollIntoView({ behavior: "smooth", block: "center" }); });
+  $("guideModal").addEventListener("click", event => { if (event.target === $("guideModal")) closeGuide(); });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeGuide();
+    if (event.code === "Space" && !["INPUT", "TEXTAREA", "BUTTON"].includes(document.activeElement.tagName)) {
+      event.preventDefault();
+      setPlaying(!playing);
+    }
+  });
+  window.addEventListener("resize", resizeTrace);
+  document.addEventListener("visibilitychange", () => { lastTickAt = performance.now(); });
+  window.addEventListener("beforeunload", stopMedia);
+
+  useDemo();
+  resizeTrace();
+  cancelAnimationFrame(animationId);
+  animationId = requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
