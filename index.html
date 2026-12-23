@@ -62,6 +62,7 @@
   .spin { display:inline-block; width:14px; height:14px; border:2px solid #0ea5e9; border-top-color:transparent; border-radius:50%; animation:sp 1s linear infinite; vertical-align:-2px; margin-right:6px; }
   @keyframes sp { to { transform:rotate(360deg); } }
   .admin-link { position:absolute; top:14px; right:14px; font-size:12px; color:#cbd5e1; background:rgba(255,255,255,.14); border:none; border-radius:999px; padding:5px 12px; cursor:pointer; }
+  .tracker-link { position:absolute; top:14px; right:76px; font-size:12px; line-height:18px; color:#0f172a; background:#c9f45b; border-radius:999px; padding:5px 12px; text-decoration:none; font-weight:600; }
 </style>
 </head>
 <body>
@@ -70,6 +71,7 @@
     <h1>🎒 失物回家</h1>
     <p>捡到物品 · 丢失物品 · AI 智能配对</p>
   </div>
+  <a class="tracker-link" href="tracker.html">目标追踪</a>
   <button class="admin-link" onclick="openAdmin()">管理</button>
 </header>
 
