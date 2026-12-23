@@ -308,6 +308,40 @@
     body.immersive .trace-card { left: 10px; bottom: 78px; width: calc(100vw - 20px); }
     body.immersive .hud-name { max-width: 96px; }
   }
+  html, body { overscroll-behavior: none; }
+  @media (pointer: coarse) {
+    .hud-item { min-height: 34px; padding: 7px 10px; }
+    .swatch { width: 26px; height: 26px; }
+    .text-btn { padding: 9px 8px; }
+    .source-btn { padding: 13px 4px 11px; }
+    .switch { width: 38px; height: 22px; }
+    .switch span::after { width: 16px; height: 16px; }
+    .switch input:checked + span::after { transform: translateX(16px); }
+  }
+  @media (orientation: landscape) and (max-height: 560px) {
+    .topbar { height: 50px; padding: 0 16px; }
+    .container { padding-top: 14px; }
+    .page-heading { margin-bottom: 12px; }
+    h1 { font-size: 19px; }
+    .heading-sub { font-size: 11px; margin-top: 5px; }
+    .trace-wrap { height: 150px; }
+    body.immersive .stage-top { top: 8px; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); }
+    body.immersive .source-pill, body.immersive .track-pill, body.immersive .fps-pill { min-height: 22px; padding: 4px 8px; font-size: 9px; gap: 5px; }
+    body.immersive .hud-list { top: 40px; left: max(8px, env(safe-area-inset-left)); gap: 4px; max-height: calc(100% - 110px); }
+    body.immersive .hud-item { min-height: 28px; padding: 4px 8px; font-size: 10px; }
+    body.immersive .hud-name { max-width: 110px; }
+    body.immersive .playback-bar { height: 40px; gap: 3px; padding: 0 8px; bottom: max(8px, env(safe-area-inset-bottom)); }
+    body.immersive .playback-bar .text-btn { padding: 5px 6px; font-size: 10px; }
+    body.immersive .playback-bar .icon-btn { width: 28px; height: 28px; }
+    body.immersive .playback-bar .timecode { min-width: 58px; font-size: 10px; }
+    body.immersive .stage-hint { bottom: 54px; font-size: 10px; padding: 5px 9px; }
+    body.immersive .trace-card { left: max(8px, env(safe-area-inset-left)); bottom: 54px; width: min(330px, 42vw); }
+    body.immersive .trace-wrap { height: 124px; }
+    body.immersive .trace-legend { padding: 7px 14px; font-size: 9px; }
+    body.immersive .panel-head { min-height: 44px; padding: 0 14px; }
+    body.immersive .sidebar { top: 8px; bottom: 8px; right: max(8px, env(safe-area-inset-right)); width: min(296px, 45vw); padding: 10px; }
+    body.immersive .toast { bottom: 56px; }
+  }
 </style>
 </head>
 <body class="immersive">
@@ -496,7 +530,7 @@
   const trace = $("traceCanvas");
   const tctx = trace.getContext("2d");
   const video = $("sourceVideo");
-  const SAMPLE = 12;
+  const SAMPLE = 10;
   const SAMPLE_COUNT = SAMPLE * SAMPLE;
   const PALETTE = ["#c9f45b", "#67dbe7", "#ffa06e", "#ff8fcf", "#9aa6ff", "#ffe066"];
   const MAX_TARGETS = 4;
@@ -623,10 +657,16 @@
     video.load();
   }
 
+  function viewSize() {
+    const vv = window.visualViewport;
+    return { width: vv ? vv.width : window.innerWidth, height: vv ? vv.height : window.innerHeight };
+  }
+
   function layoutMedia() {
     const immersive = document.body.classList.contains("immersive");
     if (immersive) {
-      const scale = Math.min(window.innerWidth / stage.width, window.innerHeight / stage.height);
+      const view = viewSize();
+      const scale = Math.min(view.width / stage.width, view.height / stage.height);
       stage.style.width = Math.round(stage.width * scale) + "px";
       stage.style.height = Math.round(stage.height * scale) + "px";
     } else {
@@ -636,13 +676,30 @@
     requestAnimationFrame(resizeTrace);
   }
 
+  function enterFullscreen() {
+    if (!window.matchMedia("(pointer: coarse)").matches) return;
+    const root = document.documentElement;
+    if (document.fullscreenElement || !root.requestFullscreen) return;
+    root.requestFullscreen({ navigationUI: "hide" }).then(() => {
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {});
+      setTimeout(layoutMedia, 320);
+    }).catch(() => {});
+  }
+
+  function exitFullscreen() {
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  }
+
   function setImmersive(value) {
     document.body.classList.toggle("immersive", value);
     document.body.classList.remove("controls-open", "show-trace");
     $("immersiveIcon").setAttribute("href", value ? "#i-collapse" : "#i-expand");
     $("immersiveText").textContent = value ? "退出全屏" : "全屏画面";
     $("immersiveBtn").title = value ? "退出全屏并显示完整工作台" : "进入全屏画面";
+    if (value) enterFullscreen();
+    else exitFullscreen();
     layoutMedia();
+    setTimeout(layoutMedia, 260);
   }
 
   function configureFrame(width, height) {
@@ -893,8 +950,45 @@
   function makeTemplate(data, box) {
     const gray = new Float32Array(SAMPLE_COUNT);
     const rgb = new Float32Array(3);
-    samplePatch(data, box, gray, rgb);
-    return { gray, rgb, normalized: normalize(gray) };
+    samplePatch(data, innerBox(box), gray, rgb);
+    return { gray, rgb, chroma: chromaOf(rgb), normalized: normalize(gray) };
+  }
+
+  function innerBox(box) {
+    const shrinkX = box.w * .12, shrinkY = box.h * .12;
+    return {
+      x: box.x + shrinkX / 2,
+      y: box.y + shrinkY / 2,
+      w: Math.max(4, box.w - shrinkX),
+      h: Math.max(4, box.h - shrinkY)
+    };
+  }
+
+  function chromaOf(rgb) {
+    const sum = rgb[0] + rgb[1] + rgb[2] || 1;
+    return [rgb[0] / sum, rgb[1] / sum, rgb[2] / sum];
+  }
+
+  function rgbDistance(a, b) {
+    const dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+    return Math.sqrt(dr * dr + dg * dg + db * db);
+  }
+
+  function boxIou(a, b) {
+    const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+    const x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
+    if (x2 <= x1 || y2 <= y1) return 0;
+    const inter = (x2 - x1) * (y2 - y1);
+    return inter / (a.w * a.h + b.w * b.h - inter);
+  }
+
+  function overlapPenalty(target, box) {
+    for (let i = 0; i < targets.length; i++) {
+      const other = targets[i];
+      if (other.id === target.id) continue;
+      if (boxIou(box, other.box) > .45 && rgbDistance(target.template.rgb, other.template.rgb) > 70) return .6;
+    }
+    return 1;
   }
 
   function normalize(gray) {
@@ -911,17 +1005,42 @@
   }
 
   function matchScore(target, data, box) {
-    samplePatch(data, box, candidateGray, candidateRgb);
+    samplePatch(data, innerBox(box), candidateGray, candidateRgb);
     const normalized = normalize(candidateGray);
     let dot = 0;
     for (let i = 0; i < SAMPLE_COUNT; i++) dot += normalized.values[i] * target.template.normalized.values[i];
     const ncc = Math.max(0, dot / (normalized.energy * target.template.normalized.energy));
-    const dr = candidateRgb[0] - target.template.rgb[0];
-    const dg = candidateRgb[1] - target.template.rgb[1];
-    const db = candidateRgb[2] - target.template.rgb[2];
-    const colorDistance = Math.sqrt(dr * dr + dg * dg + db * db);
-    const colorSimilarity = 1 - Math.min(1, colorDistance / 200);
-    return ncc * .52 + colorSimilarity * .48;
+    const colorSimilarity = 1 - Math.min(1, rgbDistance(candidateRgb, target.template.rgb) / 190);
+    const chroma = chromaOf(candidateRgb);
+    const chromaDistance = Math.abs(chroma[0] - target.template.chroma[0]) + Math.abs(chroma[1] - target.template.chroma[1]) + Math.abs(chroma[2] - target.template.chroma[2]);
+    const chromaSimilarity = 1 - Math.min(1, chromaDistance / .5);
+    const texture = normalized.energy / Math.sqrt(SAMPLE_COUNT);
+    const textureWeight = clamp(texture / 9, 0, 1);
+    const score = ncc * .5 + colorSimilarity * .34 + chromaSimilarity * .16;
+    return score * (.4 + .6 * textureWeight) * overlapPenalty(target, box);
+  }
+
+  function searchBox(target, data, centerX, centerY, boxW, boxH, radiusX, radiusY, step, prior) {
+    const w = frame.width, h = frame.height;
+    const minCx = boxW / 2, maxCx = w - boxW / 2;
+    const minCy = boxH / 2, maxCy = h - boxH / 2;
+    const startX = clamp(centerX - radiusX, minCx, maxCx);
+    const endX = clamp(centerX + radiusX, minCx, maxCx);
+    const startY = clamp(centerY - radiusY, minCy, maxCy);
+    const endY = clamp(centerY + radiusY, minCy, maxCy);
+    let best = { score: -1, cx: centerX, cy: centerY, box: null };
+    for (let cy = startY; cy <= endY; cy += step) {
+      for (let cx = startX; cx <= endX; cx += step) {
+        const box = { x: cx - boxW / 2, y: cy - boxH / 2, w: boxW, h: boxH };
+        let score = matchScore(target, data, box);
+        if (prior) {
+          const drift = Math.hypot(cx - prior.x, cy - prior.y) / Math.max(1, prior.r);
+          score *= drift > 1 ? Math.max(0, 1 - (drift - 1) * .5) : 1 - drift * .12;
+        }
+        if (score > best.score) best = { score, cx, cy, box };
+      }
+    }
+    return best;
   }
 
   function addTarget(box) {
@@ -934,12 +1053,14 @@
     const used = new Set(targets.map(t => t.color));
     const color = PALETTE.find(c => !used.has(c)) || PALETTE[targets.length % PALETTE.length];
     const now = performance.now();
+    const templateData = makeTemplate(data, box);
+    const texture = templateData.normalized.energy / Math.sqrt(SAMPLE_COUNT);
     const target = {
       id: numeric,
       name: `目标 ${String(numeric).padStart(2, "0")}`,
       color,
       box: { x: box.x, y: box.y, w: box.w, h: box.h },
-      template: makeTemplate(data, box),
+      template: templateData,
       path: [{ x: box.x + box.w / 2, y: box.y + box.h / 2, time: now }],
       totalDistance: 0,
       speed: 0,
@@ -955,7 +1076,9 @@
     updateBadges();
     updateStats();
     drawTrace();
-    toast(`已添加「${target.name}」，继续拖框可添加更多目标`);
+    toast(texture < 4
+      ? `「${target.name}」框内特征偏少，建议紧贴物体重新框选`
+      : `已添加「${target.name}」，继续拖框可添加更多目标`);
     return true;
   }
 
@@ -976,34 +1099,31 @@
     const w = frame.width, h = frame.height;
     const oldCx = previous.x + previous.w / 2;
     const oldCy = previous.y + previous.h / 2;
-    const predictionX = oldCx + target.velocity.x * .65;
-    const predictionY = oldCy + target.velocity.y * .65;
-    const radius = Math.min(Math.max(w, h) * .45, 62 + target.lostFrames * 8 + Math.hypot(target.velocity.x, target.velocity.y) * 2);
-    const step = Math.max(2, Math.round(Math.min(w, h) / 180));
-    const scales = target.lostFrames === 0 ? [1] : [1, .94, 1.06];
-    let best = { score: -1, box: previous };
+    const speedPx = Math.hypot(target.velocity.x, target.velocity.y);
+    const predictionX = oldCx + target.velocity.x * .7;
+    const predictionY = oldCy + target.velocity.y * .7;
+    const baseStep = Math.max(3, Math.round(Math.min(w, h) / 150));
+    const radius = Math.min(Math.max(w, h) * .5, 46 + target.lostFrames * 12 + speedPx * 2.4);
+    const scales = target.lostFrames === 0 ? [1] : [1, .92, 1.08];
+    let best = { score: -1, cx: oldCx, cy: oldCy, box: previous };
 
     for (const scale of scales) {
       const bw = clamp(previous.w * scale, 8, w);
       const bh = clamp(previous.h * scale, 8, h);
-      const minCx = bw / 2, maxCx = w - bw / 2;
-      const minCy = bh / 2, maxCy = h - bh / 2;
-      const startX = clamp(predictionX - radius, minCx, maxCx);
-      const endX = clamp(predictionX + radius, minCx, maxCx);
-      const startY = clamp(predictionY - radius, minCy, maxCy);
-      const endY = clamp(predictionY + radius, minCy, maxCy);
-      for (let cy = startY; cy <= endY; cy += step) {
-        for (let cx = startX; cx <= endX; cx += step) {
-          const box = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
-          const score = matchScore(target, data, box);
-          if (score > best.score) best = { score, box };
-        }
-      }
+      const found = target.lostFrames >= 6
+        ? searchBox(target, data, w / 2, h / 2, bw, bh, w, h, Math.max(8, Math.round(Math.min(w, h) / 22)), null)
+        : searchBox(target, data, predictionX, predictionY, bw, bh, radius, radius, baseStep, { x: predictionX, y: predictionY, r: radius });
+      if (found.score > best.score) best = found;
+    }
+    if (best.score >= 0) {
+      const fine = searchBox(target, data, best.cx, best.cy, previous.w, previous.h, baseStep, baseStep, 1, { x: predictionX, y: predictionY, r: radius });
+      if (fine.score > best.score) best = fine;
     }
 
-    target.confidence = best.score;
-    if (best.score >= threshold * .72 || (target.lostFrames < 3 && best.score >= threshold * .58)) {
-      let next = best.box;
+    const score = best.score;
+    target.confidence = target.confidence * .55 + Math.max(0, score) * .45;
+    if (score >= threshold * .74 || (target.lostFrames < 4 && score >= threshold * .56)) {
+      let next = best.box || previous;
       if (smoothTracking) {
         const amount = .72;
         const nextCx = oldCx + (next.x + next.w / 2 - oldCx) * amount;
@@ -1029,11 +1149,12 @@
         target.path.push({ x: cx, y: cy, time: now });
         if (target.path.length > 2000) target.path.shift();
       }
-      if (best.score > .8) {
+      if (score > .82) {
         const current = new Float32Array(SAMPLE_COUNT);
-        samplePatch(data, target.box, current, candidateRgb);
+        samplePatch(data, innerBox(target.box), current, candidateRgb);
         for (let i = 0; i < SAMPLE_COUNT; i++) target.template.gray[i] = target.template.gray[i] * .975 + current[i] * .025;
         for (let i = 0; i < 3; i++) target.template.rgb[i] = target.template.rgb[i] * .98 + candidateRgb[i] * .02;
+        target.template.chroma = chromaOf(target.template.rgb);
         target.template.normalized = normalize(target.template.gray);
       }
     } else {
@@ -1444,11 +1565,23 @@
     }
   });
   window.addEventListener("resize", layoutMedia);
+  window.addEventListener("orientationchange", () => {
+    layoutMedia();
+    setTimeout(layoutMedia, 320);
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", layoutMedia);
+  }
+  document.addEventListener("fullscreenchange", () => setTimeout(layoutMedia, 160));
+  stage.addEventListener("contextmenu", event => event.preventDefault());
   document.addEventListener("visibilitychange", () => { lastTickAt = performance.now(); });
   window.addEventListener("beforeunload", stopMedia);
 
   buildPalette();
   useDemo();
+  if (window.matchMedia("(pointer: coarse)").matches && window.matchMedia("(orientation: portrait)").matches) {
+    setTimeout(() => toast("建议横屏使用，追踪画面会更大"), 900);
+  }
   resizeTrace();
   cancelAnimationFrame(animationId);
   animationId = requestAnimationFrame(tick);
