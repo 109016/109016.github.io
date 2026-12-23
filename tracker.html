@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0b0f14">
-<title>迹寻 TrackLab · 智能目标追踪</title>
+<title>迹寻 TrackLab · 多目标颜色追踪</title>
 <style>
   :root {
     --bg: #0b0f14;
@@ -84,10 +84,9 @@
   .stage-card, .trace-card, .control-card { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 16px; overflow: hidden; }
   .stage-shell { position: relative; background: #070a0e; overflow: hidden; }
   #stageCanvas { width: 100%; display: block; aspect-ratio: 16 / 9; touch-action: none; cursor: crosshair; user-select: none; }
-  #annotationCanvas { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; display: block; pointer-events: none; touch-action: none; user-select: none; }
-  #annotationCanvas.drawing { pointer-events: auto; cursor: crosshair; }
-  .stage-top { position: absolute; z-index: 4; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
-  .source-pill, .track-pill {
+  .stage-top { position: absolute; z-index: 4; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
+  .stage-status { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+  .source-pill, .track-pill, .fps-pill {
     display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 6px 10px; border-radius: 7px;
     background: rgba(8, 12, 16, .74); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(10px);
     color: #dce3e8; font-size: 10px; letter-spacing: .06em; font-weight: 650;
@@ -96,12 +95,31 @@
   .track-pill { color: #c6cfd7; letter-spacing: 0; }
   .track-pill.tracking { color: var(--accent); border-color: rgba(201,244,91,.25); }
   .track-pill.lost { color: var(--warning); border-color: rgba(255,189,102,.3); }
+  .track-pill.paused { color: var(--warning); border-color: rgba(255,189,102,.3); }
   .track-pill .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .fps-pill { letter-spacing: 0; color: #a8b3bd; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .fps-pill b { color: var(--accent); font-weight: 700; min-width: 18px; text-align: right; display: inline-block; }
+  .hud-list {
+    position: absolute; z-index: 5; left: 16px; top: 58px; display: flex; flex-direction: column; gap: 6px;
+    max-height: calc(100% - 150px); overflow-y: auto; scrollbar-width: none;
+  }
+  .hud-list::-webkit-scrollbar { display: none; }
+  .hud-list.empty { display: none; }
+  .hud-item {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; cursor: pointer;
+    background: rgba(8, 12, 16, .72); border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(10px);
+    color: #cfd8de; font-size: 11px; transition: .18s; text-align: left;
+  }
+  .hud-item:hover { border-color: rgba(255,255,255,.26); }
+  .hud-item.active { border-color: currentColor; box-shadow: 0 0 0 1px currentColor inset; }
+  .hud-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+  .hud-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e6ebef; }
+  .hud-conf { font-variant-numeric: tabular-nums; font-weight: 650; color: currentColor; }
   .stage-hint {
     position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); pointer-events: none;
     display: flex; align-items: center; gap: 8px; white-space: nowrap; color: rgba(236,242,245,.8);
     background: rgba(6,10,13,.7); border: 1px solid rgba(255,255,255,.09); border-radius: 8px; padding: 8px 12px;
-    font-size: 11px; backdrop-filter: blur(8px); transition: opacity .25s;
+    font-size: 11px; backdrop-filter: blur(8px); transition: opacity .25s; z-index: 4;
   }
   .stage-hint .icon { width: 14px; height: 14px; color: var(--accent); }
   .stage-hint.hidden { opacity: 0; }
@@ -121,6 +139,7 @@
   }
   .text-btn:hover { color: var(--text); background: #1b232c; }
   .text-btn .icon { width: 14px; height: 14px; }
+  .count-badge { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: rgba(201,244,91,.16); color: var(--accent); font-size: 9px; display: inline-grid; place-items: center; font-weight: 700; }
   .playback-spacer { flex: 1; }
   .trace-card { scroll-margin-top: 90px; }
   .panel-head { min-height: 57px; display: flex; align-items: center; padding: 0 18px; border-bottom: 1px solid var(--line-soft); gap: 12px; }
@@ -159,12 +178,16 @@
   .target-info { display: none; }
   .target-info.visible { display: block; }
   .target-empty.hidden { display: none; }
-  .target-name-row { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
-  .target-color { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: #172008; display: grid; place-items: center; }
+  .target-name-row { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+  .target-color { width: 32px; height: 32px; border-radius: 9px; color: #172008; display: grid; place-items: center; flex: 0 0 auto; transition: background .2s; }
   .target-color .icon { width: 18px; height: 18px; }
   .target-name { background: transparent; border: 0; border-bottom: 1px solid transparent; color: var(--text); font-size: 12px; font-weight: 650; width: 100%; padding: 4px 0; }
   .target-name:focus { border-bottom-color: var(--accent); outline: none; }
   .target-id { color: var(--subtle); font-size: 9px; margin-top: 2px; }
+  .palette { display: flex; align-items: center; gap: 8px; margin: 6px 0 14px; }
+  .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; transition: transform .15s, border-color .15s; }
+  .swatch:hover { transform: scale(1.1); }
+  .swatch.active { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.12); }
   .stats-grid { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line-soft); border-radius: 10px; overflow: hidden; }
   .stat { padding: 11px 12px; background: #121920; }
   .stat:nth-child(odd) { border-right: 1px solid var(--line-soft); }
@@ -194,6 +217,8 @@
   }
   .reset-btn:hover { color: var(--text); border-color: #64717d; background: #171f27; }
   .reset-btn .icon { width: 14px; height: 14px; }
+  .reset-btn.danger { color: #d99c96; border-color: #4a3030; }
+  .reset-btn.danger:hover { color: #ff9b91; border-color: #7d4640; background: #211416; }
   .privacy-note { display: flex; gap: 9px; padding: 4px 5px; color: #5f6b76; font-size: 10px; line-height: 1.65; }
   .privacy-note .icon { width: 14px; height: 14px; margin-top: 1px; }
   .footer { display: flex; justify-content: space-between; gap: 20px; color: #4f5a64; font-size: 10px; margin-top: 24px; padding: 0 2px; }
@@ -212,23 +237,6 @@
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   #videoInput { display: none; }
   #sourceVideo { display: none; }
-  .stage-hint { z-index: 4; }
-  .track-pill.paused { color: var(--warning); border-color: rgba(255,189,102,.3); }
-  .pen-toolbar {
-    position: absolute; z-index: 6; right: 14px; top: 50%; transform: translateY(-50%);
-    display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid rgba(255,255,255,.13);
-    border-radius: 12px; background: rgba(12,17,22,.8); backdrop-filter: blur(16px); box-shadow: 0 12px 36px rgba(0,0,0,.24);
-  }
-  .tool-btn { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #9da8b2; cursor: pointer; transition: .18s; }
-  .tool-btn:hover { color: var(--text); background: rgba(255,255,255,.08); }
-  .tool-btn.active { color: #172008; background: var(--accent); }
-  .tool-btn .icon { width: 17px; height: 17px; }
-  .tool-separator { height: 1px; background: rgba(255,255,255,.11); margin: 3px 4px; }
-  .tool-color { width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; border-radius: 8px; }
-  .tool-color:hover { background: rgba(255,255,255,.08); }
-  .tool-color input { appearance: none; width: 18px; height: 18px; padding: 0; border: 2px solid rgba(255,255,255,.72); border-radius: 50%; background: transparent; overflow: hidden; cursor: pointer; }
-  .tool-color input::-webkit-color-swatch-wrapper { padding: 0; }
-  .tool-color input::-webkit-color-swatch { border: 0; border-radius: 50%; }
   .immersive-only { display: none; }
   body.immersive { overflow: hidden; }
   body.immersive .topbar, body.immersive .page-heading, body.immersive .footer { display: none; }
@@ -236,7 +244,7 @@
   body.immersive .workspace, body.immersive .viewer-column { display: block; }
   body.immersive .stage-card { position: fixed; inset: 0; z-index: 40; border: 0; border-radius: 0; overflow: hidden; background: #05080b; }
   body.immersive .stage-shell { position: absolute; inset: 0; }
-  body.immersive #stageCanvas, body.immersive #annotationCanvas { position: absolute; left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%,-50%); aspect-ratio: auto; }
+  body.immersive #stageCanvas { position: absolute; left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%,-50%); aspect-ratio: auto; }
   body.immersive .playback-bar {
     position: absolute; z-index: 8; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%);
     width: max-content; max-width: calc(100% - 24px); height: 50px; padding: 0 10px; gap: 5px;
@@ -252,7 +260,7 @@
   body.immersive.show-trace .trace-card { display: block; }
   body.immersive .trace-wrap { height: 180px; }
   body.immersive .sidebar {
-    display: none; position: fixed; z-index: 47; top: 16px; right: 76px; bottom: 16px; width: 304px;
+    display: none; position: fixed; z-index: 47; top: 16px; right: 16px; bottom: 16px; width: 304px;
     padding: 12px; overflow-y: auto; grid-template-columns: 1fr; align-content: start; border: 1px solid #303b45;
     border-radius: 14px; background: rgba(11,15,20,.96); backdrop-filter: blur(18px); box-shadow: 0 22px 60px rgba(0,0,0,.42);
   }
@@ -275,13 +283,14 @@
     .sidebar { grid-template-columns: 1fr 1fr; align-items: start; }
     .privacy-note { grid-column: 1 / -1; }
     .stage-top { top: 11px; left: 11px; right: 11px; }
+    .hud-list { left: 11px; top: 52px; }
     .stage-hint { bottom: 12px; }
   }
   @media (max-width: 560px) {
     .brand-name { font-size: 15px; }
     .local-badge span:last-child { display: none; }
     .page-heading { margin-bottom: 18px; }
-    .heading-sub { font-size: 11px; max-width: 290px; }
+    .heading-sub { font-size: 11px; max-width: 300px; }
     .sidebar { grid-template-columns: 1fr; }
     .trace-wrap { height: 190px; }
     .panel-sub { display: none; }
@@ -295,10 +304,9 @@
   @media (max-width: 700px) {
     body.immersive .playback-bar { gap: 2px; padding: 0 7px; }
     body.immersive .playback-bar .text-btn span, body.immersive .timecode, body.immersive .bar-separator { display: none; }
-    body.immersive .pen-toolbar { right: 9px; padding: 5px; }
-    body.immersive .tool-btn, body.immersive .tool-color { width: 32px; height: 32px; }
-    body.immersive .sidebar { right: 62px; width: min(304px, calc(100vw - 76px)); }
+    body.immersive .sidebar { right: 10px; width: min(304px, calc(100vw - 20px)); }
     body.immersive .trace-card { left: 10px; bottom: 78px; width: calc(100vw - 20px); }
+    body.immersive .hud-name { max-width: 96px; }
   }
 </style>
 </head>
@@ -319,11 +327,9 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
   <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 6v4"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-  <symbol id="i-pen" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l3.5-.8L19 7.7a2.1 2.1 0 0 0-3-3L4.8 16.2 4 20Z"/><path d="m13 7 4 4"/></symbol>
-  <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m7.5 19-3.8-3.8a2 2 0 0 1 0-2.8L12.4 3.7a2 2 0 0 1 2.8 0l5.1 5.1a2 2 0 0 1 0 2.8L13 19H7.5Z"/><path d="m9 7 8 8M7 19h14"/></symbol>
-  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M5 12h8a6 6 0 0 1 6 6"/></symbol>
   <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></symbol>
   <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M3 8h5V3M21 8h-5V3M16 21v-5h5M8 21v-5H3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 </svg>
 
 <header class="topbar">
@@ -342,9 +348,9 @@
 <main class="container" id="workspace">
   <section class="page-heading">
     <div>
-      <div class="eyebrow">VISUAL OBJECT TRACKING</div>
-      <h1>框住目标，让运动有迹可循。</h1>
-      <p class="heading-sub">在画面中拖拽框选任意物体，智能锁定并持续记录它的每一步移动。</p>
+      <div class="eyebrow">MULTI OBJECT COLOR TRACKING</div>
+      <h1>框住多个目标，按颜色各走各的路。</h1>
+      <p class="heading-sub">连续拖框可添加多个追踪目标，每个目标都有独立颜色、名称和运动轨迹。</p>
     </div>
     <div class="steps" aria-label="使用步骤">
       <div class="step active"><b>01</b>导入画面</div><span class="step-line"></span>
@@ -358,33 +364,26 @@
       <section class="stage-card" aria-label="目标追踪画面">
         <div class="stage-shell" id="stageShell">
           <canvas id="stageCanvas" width="960" height="540" aria-label="在画面上按住并拖动以框选目标"></canvas>
-          <canvas id="annotationCanvas" width="960" height="540" aria-label="画面笔记绘图层"></canvas>
-          <div class="pen-toolbar" role="toolbar" aria-label="画面笔记工具">
-            <button class="tool-btn active" id="selectToolBtn" type="button" title="框选目标" aria-label="框选目标"><svg class="icon"><use href="#i-box"/></svg></button>
-            <button class="tool-btn" id="penToolBtn" type="button" title="画笔笔记" aria-label="画笔笔记"><svg class="icon"><use href="#i-pen"/></svg></button>
-            <button class="tool-btn" id="eraserToolBtn" type="button" title="橡皮擦" aria-label="橡皮擦"><svg class="icon"><use href="#i-eraser"/></svg></button>
-            <span class="tool-separator"></span>
-            <label class="tool-color" title="画笔颜色"><input id="penColor" type="color" value="#c9f45b" aria-label="画笔颜色"></label>
-            <span class="tool-separator"></span>
-            <button class="tool-btn" id="undoStrokeBtn" type="button" title="撤销上一笔" aria-label="撤销上一笔"><svg class="icon"><use href="#i-undo"/></svg></button>
-            <button class="tool-btn" id="clearStrokesBtn" type="button" title="清空全部笔记" aria-label="清空全部笔记"><svg class="icon"><use href="#i-trash"/></svg></button>
-          </div>
           <div class="stage-top">
             <div class="source-pill"><svg class="icon"><use href="#i-demo"/></svg><span id="sourceLabel">示例画面</span></div>
-            <div class="track-pill" id="trackPill"><span class="dot"></span><span id="trackStatus">等待框选</span></div>
+            <div class="stage-status">
+              <div class="fps-pill"><b id="fpsBadge">0</b>FPS</div>
+              <div class="track-pill" id="trackPill"><span class="dot"></span><span id="trackStatus">等待框选</span></div>
+            </div>
           </div>
-          <div class="stage-hint" id="stageHint"><svg class="icon"><use href="#i-mouse"/></svg><span>在移动物体上按住并拖出一个框</span></div>
+          <div class="hud-list empty" id="hudList" aria-label="已追踪目标列表"></div>
+          <div class="stage-hint" id="stageHint"><svg class="icon"><use href="#i-mouse"/></svg><span>在目标上拖出方框，可连续添加多个目标</span></div>
         </div>
         <div class="playback-bar">
           <button class="icon-btn play-btn" id="playBtn" type="button" aria-label="暂停画面" title="暂停画面"><svg class="icon"><use id="playIcon" href="#i-pause"/></svg></button>
           <span class="timecode" id="timecode">00:00:00</span>
           <span class="bar-separator"></span>
           <button class="text-btn" id="trackPauseBtn" type="button" title="暂停或继续实时追踪"><svg class="icon"><use id="trackPauseIcon" href="#i-pause"/></svg><span id="trackPauseText">暂停追踪</span></button>
-          <button class="text-btn" id="reselectBtn" type="button"><svg class="icon"><use href="#i-box"/></svg><span>重新框选</span></button>
+          <button class="text-btn" id="clearTargetsBtn" type="button" title="清空所有追踪目标"><svg class="icon"><use href="#i-reset"/></svg><span>清空目标</span></button>
           <div class="playback-spacer"></div>
+          <button class="text-btn" id="targetsBtn" type="button" title="管理追踪目标"><svg class="icon"><use href="#i-target"/></svg><span>目标</span><i class="count-badge" id="targetCountBadge">0</i></button>
           <button class="text-btn immersive-only" id="traceToggleBtn" type="button"><svg class="icon"><use href="#i-route"/></svg><span>轨迹</span></button>
           <button class="text-btn immersive-only" id="controlsToggleBtn" type="button"><svg class="icon"><use href="#i-sliders"/></svg><span>设置</span></button>
-          <button class="text-btn" id="clearTopBtn" type="button"><svg class="icon"><use href="#i-trash"/></svg><span class="optional">清空轨迹</span></button>
           <button class="text-btn" id="immersiveBtn" type="button"><svg class="icon"><use id="immersiveIcon" href="#i-collapse"/></svg><span class="optional" id="immersiveText">退出全屏</span></button>
         </div>
       </section>
@@ -405,7 +404,7 @@
           </div>
         </div>
         <div class="trace-legend">
-          <span class="legend-item"><i class="legend-line"></i>移动路径</span>
+          <span class="legend-item"><i class="legend-line" id="legendLine"></i>移动路径</span>
           <span class="legend-item"><i class="legend-dot"></i>起始位置</span>
           <span class="trace-coords" id="coords">X — &nbsp; Y —</span>
         </div>
@@ -414,7 +413,7 @@
 
     <aside class="sidebar" id="sidebar">
       <section class="control-card">
-        <h2 class="control-title"><svg class="icon"><use href="#i-upload"/></svg>画面来源<span class="mini-tag">INPUT</span><button class="icon-btn immersive-only" id="closeControlsBtn" type="button" aria-label="收起设置"><svg class="icon"><use href="#i-close"/></svg></button></h2>
+        <h2 class="control-title"><svg class="icon"><use href="#i-upload"/></svg>画面来源<span class="mini-tag">INPUT</span><button class="icon-btn immersive-only" id="closeControlsBtn" type="button" aria-label="收起面板"><svg class="icon"><use href="#i-close"/></svg></button></h2>
         <div class="source-grid">
           <button class="source-btn" id="uploadBtn" type="button"><svg class="icon"><use href="#i-upload"/></svg><span>上传视频</span></button>
           <button class="source-btn" id="cameraBtn" type="button"><svg class="icon"><use href="#i-camera"/></svg><span>摄像头</span></button>
@@ -426,26 +425,28 @@
       </section>
 
       <section class="control-card">
-        <h2 class="control-title"><svg class="icon"><use href="#i-target"/></svg>目标状态<span class="mini-tag">OBJECT 01</span></h2>
+        <h2 class="control-title"><svg class="icon"><use href="#i-target"/></svg>追踪目标<span class="mini-tag" id="targetCountTag">0 个</span></h2>
         <div class="target-empty" id="targetEmpty">
           <div class="target-symbol"><svg class="icon"><use href="#i-box"/></svg></div>
           <p>尚未锁定目标</p><small>拖拽框选后开始自动追踪</small>
         </div>
         <div class="target-info" id="targetInfo">
           <div class="target-name-row">
-            <span class="target-color"><svg class="icon"><use href="#i-target"/></svg></span>
-            <div style="flex:1;min-width:0"><input class="target-name" id="targetName" value="运动目标 01" aria-label="目标名称"><div class="target-id">本地特征模板 · 持续匹配中</div></div>
+            <span class="target-color" id="targetColorChip"><svg class="icon"><use href="#i-target"/></svg></span>
+            <div style="flex:1;min-width:0"><input class="target-name" id="targetName" value="目标 01" aria-label="目标名称"><div class="target-id">颜色特征 · 持续匹配中</div></div>
           </div>
+          <div class="palette" id="palette" aria-label="框与轨迹颜色"></div>
           <div class="stats-grid">
             <div class="stat"><label>追踪时长</label><strong id="durationStat">0.0<small>s</small></strong></div>
             <div class="stat"><label>移动距离</label><strong id="distanceStat">0<small>px</small></strong></div>
             <div class="stat"><label>当前速度</label><strong id="speedStat">0<small>px/s</small></strong></div>
-            <div class="stat"><label>处理帧率</label><strong id="fpsStat">0<small>fps</small></strong></div>
+            <div class="stat"><label>匹配置信度</label><strong id="confidenceStat">—<small>%</small></strong></div>
           </div>
           <div class="confidence">
-            <div class="confidence-label"><span>匹配置信度</span><span id="confidenceText">—</span></div>
+            <div class="confidence-label"><span>颜色 + 纹理匹配</span><span id="confidenceText">—</span></div>
             <div class="confidence-track"><div id="confidenceFill"></div></div>
           </div>
+          <button class="reset-btn danger" id="deleteTargetBtn" type="button"><svg class="icon"><use href="#i-trash"/></svg>删除当前目标</button>
         </div>
       </section>
 
@@ -461,22 +462,22 @@
         </div>
         <label class="switch-row">平滑跟随<span class="switch"><input type="checkbox" id="smoothToggle" checked><span></span></span></label>
         <label class="switch-row">显示运动轨迹<span class="switch"><input type="checkbox" id="pathToggle" checked><span></span></span></label>
-        <button class="reset-btn" id="resetBtn" type="button"><svg class="icon"><use href="#i-reset"/></svg>取消追踪并重新框选</button>
+        <button class="reset-btn" id="resetBtn" type="button"><svg class="icon"><use href="#i-reset"/></svg>清空所有目标并重新框选</button>
       </section>
 
       <div class="privacy-note"><svg class="icon"><use href="#i-lock"/></svg><span>所有识别与计算均在你的浏览器中完成。视频和轨迹数据不会发送到任何服务器。</span></div>
     </aside>
   </div>
 
-  <footer class="footer"><span>迹寻 TrackLab · 轻量级视觉目标追踪工具</span><span>SELECT. TRACK. VISUALIZE.</span></footer>
+  <footer class="footer"><span>迹寻 TrackLab · 多目标颜色追踪工具</span><span>SELECT. TRACK. VISUALIZE.</span></footer>
 </main>
 
 <div class="modal-bg" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
   <div class="modal">
-    <div class="modal-head"><h2 id="guideTitle">三步开始目标追踪</h2><button class="icon-btn" id="closeGuideBtn" type="button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <div class="modal-head"><h2 id="guideTitle">三步开始多目标追踪</h2><button class="icon-btn" id="closeGuideBtn" type="button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
     <div class="guide-step"><span class="guide-num">01</span><div><h3>选择画面来源</h3><p>上传本地视频、调用设备摄像头，或直接使用内置示例画面。</p></div></div>
-    <div class="guide-step"><span class="guide-num">02</span><div><h3>按住并拖拽框选</h3><p>用鼠标或手指框住需要追踪的物体。框选范围尽量贴合目标，避开过多背景。</p></div></div>
-    <div class="guide-step"><span class="guide-num">03</span><div><h3>自动锁定并记录轨迹</h3><p>松开手指后开始追踪。轨迹面板会实时绘制二维运动路径，也可以导出为图片。</p></div></div>
+    <div class="guide-step"><span class="guide-num">02</span><div><h3>逐个框选目标</h3><p>拖出一个方框即可添加一个目标，继续拖框可添加第二、第三个目标。</p></div></div>
+    <div class="guide-step"><span class="guide-num">03</span><div><h3>改名字、换颜色</h3><p>在目标面板中自定义每个目标的名称，并为其框和轨迹挑选区分颜色。</p></div></div>
     <button class="primary-btn" id="startGuideBtn" type="button">开始框选</button>
   </div>
 </div>
@@ -488,8 +489,6 @@
   const $ = id => document.getElementById(id);
   const stage = $("stageCanvas");
   const ctx = stage.getContext("2d");
-  const annotation = $("annotationCanvas");
-  const actx = annotation.getContext("2d");
   const frame = document.createElement("canvas");
   const fctx = frame.getContext("2d", { willReadFrequently: true });
   const demo = document.createElement("canvas");
@@ -499,28 +498,23 @@
   const video = $("sourceVideo");
   const SAMPLE = 12;
   const SAMPLE_COUNT = SAMPLE * SAMPLE;
+  const PALETTE = ["#c9f45b", "#67dbe7", "#ffa06e", "#ff8fcf", "#9aa6ff", "#ffe066"];
+  const MAX_TARGETS = 4;
 
   let sourceType = "demo";
   let sourceReady = false;
   let playing = true;
   let selecting = false;
   let selection = null;
-  let tracking = false;
-  let trackBox = null;
-  let template = null;
-  let confidence = 0;
-  let lostFrames = 0;
-  let path = [];
-  let totalDistance = 0;
-  let speed = 0;
-  let trackStartedAt = 0;
-  let lastPathAt = 0;
+  let targets = [];
+  let targetSeq = 0;
+  let activeTargetId = null;
+  let trackingPaused = false;
   let lastTrackAt = 0;
   let lastTickAt = performance.now();
   let lastStatAt = 0;
   let demoTime = 0;
   let elapsedBeforeDemo = 0;
-  let velocity = { x: 0, y: 0 };
   let fps = 0;
   let fpsFrames = 0;
   let fpsWindowAt = performance.now();
@@ -532,15 +526,10 @@
   let traceWidth = 4;
   let smoothTracking = true;
   let showPath = true;
-  let trackSequence = 0;
-  let trackingPaused = false;
-  let trackedDuration = 0;
-  let durationResumedAt = 0;
   let sourceStartedAt = performance.now();
-  let activeTool = "select";
-  let strokes = [];
-  let currentStroke = null;
-  let drawingPointerId = null;
+
+  const candidateGray = new Float32Array(SAMPLE_COUNT);
+  const candidateRgb = new Float32Array(3);
 
   function toast(message) {
     clearTimeout(toastTimer);
@@ -554,6 +543,13 @@
     const s = Math.max(0, Math.floor(seconds));
     return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(v => String(v).padStart(2, "0")).join(":");
   }
+  function escapeHtml(value) {
+    return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function getActive() {
+    return targets.find(t => t.id === activeTargetId) || null;
+  }
 
   function setSourceUI(type, label, note) {
     ["upload", "camera", "demo"].forEach(name => $(name + "Btn").classList.toggle("active", name === type));
@@ -562,17 +558,19 @@
     $("sourceLabel").previousElementSibling.querySelector("use").setAttribute("href", type === "camera" ? "#i-camera" : type === "upload" ? "#i-upload" : "#i-demo");
   }
 
-  function syncTrackingDuration(now = performance.now()) {
-    if (tracking && playing && !trackingPaused && durationResumedAt) {
-      trackedDuration += now - durationResumedAt;
-      durationResumedAt = now;
-    }
+  function syncDurations(now = performance.now()) {
+    targets.forEach(t => {
+      if (playing && !trackingPaused && t.durationResumedAt) {
+        t.trackedDuration += now - t.durationResumedAt;
+        t.durationResumedAt = now;
+      }
+    });
   }
 
   function setPlaying(value) {
-    syncTrackingDuration();
+    syncDurations();
     playing = value;
-    if (tracking && value && !trackingPaused) durationResumedAt = performance.now();
+    if (value && !trackingPaused) targets.forEach(t => { t.durationResumedAt = performance.now(); });
     if (sourceType === "video" && sourceReady) {
       if (value) video.play().catch(() => {});
       else video.pause();
@@ -589,18 +587,20 @@
   }
 
   function toggleTrackingPause() {
-    if (!tracking || !trackBox) { toast("请先框选一个目标，再使用暂停追踪"); return; }
-    syncTrackingDuration();
+    if (!targets.length) { toast("请先框选至少一个目标"); return; }
+    syncDurations();
     trackingPaused = !trackingPaused;
     if (trackingPaused) {
-      speed = 0;
-      velocity = { x: 0, y: 0 };
+      targets.forEach(t => { t.speed = 0; t.velocity = { x: 0, y: 0 }; });
       $("trackStatus").textContent = "追踪已暂停";
       $("trackPill").className = "track-pill paused";
     } else {
-      durationResumedAt = performance.now();
+      const now = performance.now();
+      targets.forEach(t => {
+        t.durationResumedAt = now;
+        if (t.path.length) t.path[t.path.length - 1].time = now;
+      });
       lastTrackAt = 0;
-      if (path.length) path[path.length - 1].time = performance.now();
       $("trackStatus").textContent = "追踪中";
       $("trackPill").className = "track-pill tracking";
     }
@@ -625,16 +625,14 @@
 
   function layoutMedia() {
     const immersive = document.body.classList.contains("immersive");
-    [stage, annotation].forEach(canvas => {
-      if (immersive) {
-        const scale = Math.min(window.innerWidth / stage.width, window.innerHeight / stage.height);
-        canvas.style.width = Math.round(stage.width * scale) + "px";
-        canvas.style.height = Math.round(stage.height * scale) + "px";
-      } else {
-        canvas.style.width = "";
-        canvas.style.height = "";
-      }
-    });
+    if (immersive) {
+      const scale = Math.min(window.innerWidth / stage.width, window.innerHeight / stage.height);
+      stage.style.width = Math.round(stage.width * scale) + "px";
+      stage.style.height = Math.round(stage.height * scale) + "px";
+    } else {
+      stage.style.width = "";
+      stage.style.height = "";
+    }
     requestAnimationFrame(resizeTrace);
   }
 
@@ -651,45 +649,82 @@
     const scale = Math.min(960 / width, 620 / height, 1);
     const w = Math.max(2, Math.round(width * scale));
     const h = Math.max(2, Math.round(height * scale));
-    [stage, annotation, frame].forEach(canvas => { canvas.width = w; canvas.height = h; });
+    [stage, frame].forEach(canvas => { canvas.width = w; canvas.height = h; });
     stage.style.aspectRatio = `${w} / ${h}`;
-    strokes = [];
-    currentStroke = null;
-    renderAnnotations();
     layoutMedia();
   }
 
-  function resetTracking(keepMessage = false) {
-    tracking = false;
+  function renderTargets() {
+    const hud = $("hudList");
+    hud.classList.toggle("empty", !targets.length);
+    hud.innerHTML = targets.map(t => `
+      <button class="hud-item${t.id === activeTargetId ? " active" : ""}" data-id="${t.id}" type="button" style="color:${t.color}" title="点击切换当前目标">
+        <span class="hud-dot" style="background:${t.color}"></span>
+        <span class="hud-name">${escapeHtml(t.name)}</span>
+        <span class="hud-conf" data-conf="${t.id}">${Math.round(t.confidence * 100)}%</span>
+      </button>`).join("");
+    $("targetCountBadge").textContent = String(targets.length);
+    $("targetCountTag").textContent = `${targets.length} 个`;
+    $("targetEmpty").classList.toggle("hidden", targets.length > 0);
+    $("targetInfo").classList.toggle("visible", targets.length > 0);
+    const active = getActive();
+    if (active) {
+      if (document.activeElement !== $("targetName")) $("targetName").value = active.name;
+      $("targetColorChip").style.background = active.color;
+      $("targetColorChip").style.color = "#12180a";
+      Array.from($("palette").children).forEach(swatch => {
+        swatch.classList.toggle("active", swatch.dataset.color === active.color);
+      });
+      $("legendLine").style.background = active.color;
+    }
+    $("stepTrack").classList.toggle("active", targets.length > 0);
+  }
+
+  function syncHudConfidence() {
+    targets.forEach(t => {
+      const node = $("hudList").querySelector(`[data-conf="${t.id}"]`);
+      if (node) {
+        node.textContent = Math.round(t.confidence * 100) + "%";
+        node.style.color = t.lostFrames > 3 ? "var(--warning)" : t.color;
+      }
+    });
+  }
+
+  function updateBadges() {
+    if (!targets.length) {
+      $("trackStatus").textContent = selecting ? "正在框选" : "等待框选";
+      $("trackPill").className = "track-pill";
+      return;
+    }
+    if (trackingPaused) {
+      $("trackStatus").textContent = "追踪已暂停";
+      $("trackPill").className = "track-pill paused";
+      return;
+    }
+    const lostAny = targets.every(t => t.lostFrames > 3);
+    $("trackStatus").textContent = lostAny ? "目标待定" : `追踪中 · ${targets.length} 个目标`;
+    $("trackPill").className = lostAny ? "track-pill lost" : "track-pill tracking";
+  }
+
+  function resetTargets(keepMessage = false) {
+    targets = [];
+    activeTargetId = null;
     trackingPaused = false;
-    trackedDuration = 0;
-    durationResumedAt = 0;
-    trackBox = null;
-    template = null;
-    confidence = 0;
-    lostFrames = 0;
-    velocity = { x: 0, y: 0 };
-    path = [];
-    totalDistance = 0;
-    speed = 0;
-    trackStartedAt = 0;
-    $("targetEmpty").classList.remove("hidden");
-    $("targetInfo").classList.remove("visible");
-    $("trackPill").className = "track-pill";
-    $("trackStatus").textContent = "等待框选";
+    lastTrackAt = 0;
+    updateTrackPauseUI();
     $("stageHint").classList.remove("hidden");
-    $("stepTrack").classList.remove("active");
     $("confidenceFill").style.width = "0";
     $("confidenceText").textContent = "—";
-    updateTrackPauseUI();
+    $("coords").innerHTML = "X — &nbsp; Y —";
+    renderTargets();
     updateStats();
     drawTrace();
-    if (!keepMessage) toast("已取消追踪，可以重新框选目标");
+    if (!keepMessage) toast("已清空所有追踪目标");
   }
 
   function useDemo() {
     stopMedia();
-    resetTracking(true);
+    resetTargets(true);
     sourceType = "demo";
     configureFrame(960, 540);
     demo.width = 960;
@@ -700,7 +735,7 @@
     drawDemo(0);
     fctx.drawImage(demo, 0, 0);
     sourceReady = true;
-    setSourceUI("demo", "示例画面", "示例已就绪，直接在画面中框选橙色运动物体。");
+    setSourceUI("demo", "示例画面", "示例已就绪，依次框选橙色、紫色、青色物体试试。");
     setPlaying(true);
   }
 
@@ -788,70 +823,6 @@
     };
   }
 
-  function setTool(tool) {
-    activeTool = tool;
-    const drawing = tool === "pen" || tool === "eraser";
-    annotation.classList.toggle("drawing", drawing);
-    $("selectToolBtn").classList.toggle("active", tool === "select");
-    $("penToolBtn").classList.toggle("active", tool === "pen");
-    $("eraserToolBtn").classList.toggle("active", tool === "eraser");
-    const hint = $("stageHint");
-    hint.querySelector("span").textContent = tool === "pen" ? "在画面上拖动即可绘制笔记" : tool === "eraser" ? "在笔记上拖动即可擦除" : "在移动物体上按住并拖出一个框";
-    hint.classList.toggle("hidden", tool === "select" && tracking);
-  }
-
-  function renderAnnotations() {
-    actx.globalCompositeOperation = "source-over";
-    actx.clearRect(0, 0, annotation.width, annotation.height);
-    actx.lineCap = "round";
-    actx.lineJoin = "round";
-    for (const stroke of strokes) {
-      if (!stroke.points.length) continue;
-      actx.globalCompositeOperation = stroke.tool === "eraser" ? "destination-out" : "source-over";
-      actx.strokeStyle = stroke.color;
-      actx.lineWidth = stroke.size;
-      actx.beginPath();
-      actx.moveTo(stroke.points[0].x, stroke.points[0].y);
-      if (stroke.points.length === 1) actx.lineTo(stroke.points[0].x + .01, stroke.points[0].y + .01);
-      for (let i = 1; i < stroke.points.length; i++) actx.lineTo(stroke.points[i].x, stroke.points[i].y);
-      actx.stroke();
-    }
-    actx.globalCompositeOperation = "source-over";
-  }
-
-  function onAnnotationDown(event) {
-    if (!sourceReady || drawingPointerId !== null || event.button > 0) return;
-    event.preventDefault();
-    drawingPointerId = event.pointerId;
-    annotation.setPointerCapture(event.pointerId);
-    const point = pointFromEvent(event);
-    currentStroke = {
-      tool: activeTool,
-      color: $("penColor").value,
-      size: (activeTool === "eraser" ? 30 : 5) * annotation.width / 960,
-      points: [point]
-    };
-    strokes.push(currentStroke);
-    renderAnnotations();
-  }
-
-  function onAnnotationMove(event) {
-    if (drawingPointerId !== event.pointerId || !currentStroke) return;
-    event.preventDefault();
-    const point = pointFromEvent(event);
-    const points = currentStroke.points;
-    const last = points[points.length - 1];
-    if (Math.hypot(point.x - last.x, point.y - last.y) < 1) return;
-    points.push(point);
-    renderAnnotations();
-  }
-
-  function onAnnotationUp(event) {
-    if (drawingPointerId !== event.pointerId) return;
-    drawingPointerId = null;
-    currentStroke = null;
-  }
-
   function onPointerDown(event) {
     if (!sourceReady || event.button > 0) return;
     event.preventDefault();
@@ -860,10 +831,8 @@
     selection = { start: point, end: point, wasPlaying: playing };
     selecting = true;
     setPlaying(false);
-    tracking = false;
-    $("trackStatus").textContent = "正在框选";
-    $("trackPill").className = "track-pill";
     $("stageHint").classList.add("hidden");
+    if (!targets.length) $("trackStatus").textContent = "正在框选";
   }
 
   function onPointerMove(event) {
@@ -885,19 +854,19 @@
     if (!selecting) return;
     selection.end = pointFromEvent(event);
     const box = normalizedSelection();
+    const resume = selection.wasPlaying;
     selecting = false;
     if (!box || box.w < 14 || box.h < 14) {
-      const resume = selection.wasPlaying;
       selection = null;
-      $("trackStatus").textContent = "等待框选";
-      $("stageHint").classList.remove("hidden");
       setPlaying(resume);
+      $("stageHint").classList.remove("hidden");
       toast("框选范围太小，请按住拖动形成一个方框");
       return;
     }
-    beginTracking(box);
+    const added = addTarget(box);
     selection = null;
-    setPlaying(true);
+    setPlaying(resume);
+    if (added) $("stageHint").classList.remove("hidden");
   }
 
   function samplePatch(data, box, output, rgbOutput) {
@@ -941,64 +910,77 @@
     return { values: normalized, energy: Math.sqrt(energy) || 1 };
   }
 
-  const candidateGray = new Float32Array(SAMPLE_COUNT);
-  const candidateRgb = new Float32Array(3);
-  function matchScore(data, box) {
+  function matchScore(target, data, box) {
     samplePatch(data, box, candidateGray, candidateRgb);
     const normalized = normalize(candidateGray);
     let dot = 0;
-    for (let i = 0; i < SAMPLE_COUNT; i++) dot += normalized.values[i] * template.normalized.values[i];
-    const ncc = Math.max(0, dot / (normalized.energy * template.normalized.energy));
-    const dr = candidateRgb[0] - template.rgb[0];
-    const dg = candidateRgb[1] - template.rgb[1];
-    const db = candidateRgb[2] - template.rgb[2];
-    const colorSimilarity = 1 - Math.min(1, Math.sqrt(dr * dr + dg * dg + db * db) / 300);
-    return ncc * .86 + colorSimilarity * .14;
+    for (let i = 0; i < SAMPLE_COUNT; i++) dot += normalized.values[i] * target.template.normalized.values[i];
+    const ncc = Math.max(0, dot / (normalized.energy * target.template.normalized.energy));
+    const dr = candidateRgb[0] - target.template.rgb[0];
+    const dg = candidateRgb[1] - target.template.rgb[1];
+    const db = candidateRgb[2] - target.template.rgb[2];
+    const colorDistance = Math.sqrt(dr * dr + dg * dg + db * db);
+    const colorSimilarity = 1 - Math.min(1, colorDistance / 200);
+    return ncc * .52 + colorSimilarity * .48;
   }
 
-  function beginTracking(box) {
-    trackSequence++;
-    trackBox = { x: box.x, y: box.y, w: box.w, h: box.h };
+  function addTarget(box) {
+    if (targets.length >= MAX_TARGETS) {
+      toast(`最多同时追踪 ${MAX_TARGETS} 个目标，请先删除一个`);
+      return false;
+    }
     const data = fctx.getImageData(0, 0, frame.width, frame.height);
-    template = makeTemplate(data, trackBox);
-    tracking = true;
-    trackingPaused = false;
-    trackedDuration = 0;
-    durationResumedAt = performance.now();
-    confidence = 1;
-    lostFrames = 0;
-    velocity = { x: 0, y: 0 };
-    path = [{ x: box.x + box.w / 2, y: box.y + box.h / 2, time: performance.now() }];
-    totalDistance = 0;
-    speed = 0;
-    trackStartedAt = performance.now();
-    lastPathAt = performance.now();
-    lastTrackAt = 0;
-    $("targetEmpty").classList.add("hidden");
-    $("targetInfo").classList.add("visible");
-    $("targetName").value = "运动目标 " + String(trackSequence).padStart(2, "0");
-    $("trackStatus").textContent = "追踪中";
-    $("trackPill").className = "track-pill tracking";
-    $("stageHint").classList.add("hidden");
-    $("stepTrack").classList.add("active");
-    updateTrackPauseUI();
-    drawTrace();
+    const numeric = ++targetSeq;
+    const used = new Set(targets.map(t => t.color));
+    const color = PALETTE.find(c => !used.has(c)) || PALETTE[targets.length % PALETTE.length];
+    const now = performance.now();
+    const target = {
+      id: numeric,
+      name: `目标 ${String(numeric).padStart(2, "0")}`,
+      color,
+      box: { x: box.x, y: box.y, w: box.w, h: box.h },
+      template: makeTemplate(data, box),
+      path: [{ x: box.x + box.w / 2, y: box.y + box.h / 2, time: now }],
+      totalDistance: 0,
+      speed: 0,
+      confidence: 1,
+      lostFrames: 0,
+      velocity: { x: 0, y: 0 },
+      trackedDuration: 0,
+      durationResumedAt: now
+    };
+    targets.push(target);
+    activeTargetId = target.id;
+    renderTargets();
+    updateBadges();
     updateStats();
-    toast("目标已锁定，正在自动追踪");
+    drawTrace();
+    toast(`已添加「${target.name}」，继续拖框可添加更多目标`);
+    return true;
   }
 
-  function trackFrame(now) {
-    if (!tracking || !trackBox || !template) return;
-    const data = fctx.getImageData(0, 0, frame.width, frame.height);
+  function removeTarget(id) {
+    const target = targets.find(t => t.id === id);
+    if (!target) return;
+    targets = targets.filter(t => t.id !== id);
+    if (activeTargetId === id) activeTargetId = targets.length ? targets[targets.length - 1].id : null;
+    renderTargets();
+    updateBadges();
+    updateStats();
+    drawTrace();
+    toast(`已删除「${target.name}」`);
+  }
+
+  function trackTarget(target, data, now) {
+    const previous = target.box;
     const w = frame.width, h = frame.height;
-    const previous = trackBox;
     const oldCx = previous.x + previous.w / 2;
     const oldCy = previous.y + previous.h / 2;
-    const predictionX = oldCx + velocity.x * .65;
-    const predictionY = oldCy + velocity.y * .65;
-    const radius = Math.min(Math.max(w, h) * .45, 65 + lostFrames * 8 + Math.hypot(velocity.x, velocity.y) * 2);
+    const predictionX = oldCx + target.velocity.x * .65;
+    const predictionY = oldCy + target.velocity.y * .65;
+    const radius = Math.min(Math.max(w, h) * .45, 62 + target.lostFrames * 8 + Math.hypot(target.velocity.x, target.velocity.y) * 2);
     const step = Math.max(2, Math.round(Math.min(w, h) / 180));
-    const scales = trackSequence % 2 === 0 && lostFrames === 0 ? [1] : [1, .94, 1.06];
+    const scales = target.lostFrames === 0 ? [1] : [1, .94, 1.06];
     let best = { score: -1, box: previous };
 
     for (const scale of scales) {
@@ -1013,14 +995,14 @@
       for (let cy = startY; cy <= endY; cy += step) {
         for (let cx = startX; cx <= endX; cx += step) {
           const box = { x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh };
-          const score = matchScore(data, box);
+          const score = matchScore(target, data, box);
           if (score > best.score) best = { score, box };
         }
       }
     }
 
-    confidence = best.score;
-    if (best.score >= threshold * .72 || (lostFrames < 3 && best.score >= threshold * .58)) {
+    target.confidence = best.score;
+    if (best.score >= threshold * .72 || (target.lostFrames < 3 && best.score >= threshold * .58)) {
       let next = best.box;
       if (smoothTracking) {
         const amount = .72;
@@ -1034,38 +1016,31 @@
         };
       }
       const cx = next.x + next.w / 2, cy = next.y + next.h / 2;
-      velocity = { x: cx - oldCx, y: cy - oldCy };
-      trackBox = next;
-      lostFrames = 0;
-      const last = path[path.length - 1];
+      target.velocity = { x: cx - oldCx, y: cy - oldCy };
+      target.box = next;
+      target.lostFrames = 0;
+      const last = target.path[target.path.length - 1];
       const segment = last ? Math.hypot(cx - last.x, cy - last.y) : 0;
-      if (!last || segment > 1.2 || now - lastPathAt > 140) {
+      if (!last || segment > 1.2 || now - (last.time || now) > 140) {
         const dt = last ? Math.max(.02, (now - last.time) / 1000) : 0;
         const instantaneousSpeed = dt ? segment / dt : 0;
-        speed = speed * .78 + instantaneousSpeed * .22;
-        totalDistance += segment;
-        path.push({ x: cx, y: cy, time: now });
-        if (path.length > 3500) path.shift();
-        lastPathAt = now;
+        target.speed = target.speed * .78 + instantaneousSpeed * .22;
+        target.totalDistance += segment;
+        target.path.push({ x: cx, y: cy, time: now });
+        if (target.path.length > 2000) target.path.shift();
       }
-      if (best.score > .76) {
+      if (best.score > .8) {
         const current = new Float32Array(SAMPLE_COUNT);
-        samplePatch(data, trackBox, current, candidateRgb);
-        for (let i = 0; i < SAMPLE_COUNT; i++) template.gray[i] = template.gray[i] * .975 + current[i] * .025;
-        for (let i = 0; i < 3; i++) template.rgb[i] = template.rgb[i] * .98 + candidateRgb[i] * .02;
-        template.normalized = normalize(template.gray);
+        samplePatch(data, target.box, current, candidateRgb);
+        for (let i = 0; i < SAMPLE_COUNT; i++) target.template.gray[i] = target.template.gray[i] * .975 + current[i] * .025;
+        for (let i = 0; i < 3; i++) target.template.rgb[i] = target.template.rgb[i] * .98 + candidateRgb[i] * .02;
+        target.template.normalized = normalize(target.template.gray);
       }
-      $("trackStatus").textContent = "追踪中";
-      $("trackPill").className = "track-pill tracking";
     } else {
-      lostFrames++;
-      velocity.x *= .8;
-      velocity.y *= .8;
-      speed *= .85;
-      if (lostFrames > 3) {
-        $("trackStatus").textContent = "目标待定";
-        $("trackPill").className = "track-pill lost";
-      }
+      target.lostFrames++;
+      target.velocity.x *= .8;
+      target.velocity.y *= .8;
+      target.speed *= .85;
     }
   }
 
@@ -1077,25 +1052,28 @@
       ctx.fillStyle = "rgba(4,8,11,.45)";
       ctx.fillRect(0, 0, stage.width, stage.height);
       if (box.w > 0 && box.h > 0) ctx.drawImage(frame, box.x, box.y, box.w, box.h, box.x, box.y, box.w, box.h);
-      drawBox(box, "#c9f45b", false, "释放以锁定目标", 1);
+      drawBox(box, "#c9f45b", false, "释放以添加目标", true);
       return;
     }
-    if (trackBox && (tracking || lostFrames > 0)) {
-      const color = trackingPaused || lostFrames > 3 ? "#ffbd66" : "#c9f45b";
-      const label = trackingPaused ? "追踪已暂停" : lostFrames > 3 ? "正在重新定位" : `${$("targetName").value || "运动目标"}  ${Math.round(confidence * 100)}%`;
-      drawBox(trackBox, color, trackingPaused || lostFrames > 3, label, confidence);
-    }
+    targets.forEach(target => {
+      const isActive = target.id === activeTargetId;
+      const lost = target.lostFrames > 3;
+      const paused = trackingPaused;
+      const label = paused ? "追踪已暂停" : lost ? "重新定位中" : `${target.name}  ${Math.round(target.confidence * 100)}%`;
+      drawBox(target.box, target.color, lost || paused, label, isActive);
+    });
   }
 
-  function drawBox(box, color, dashed, label) {
+  function drawBox(box, color, dashed, label, emphasis) {
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(1.5, stage.width / 640);
+    ctx.lineWidth = Math.max(emphasis ? 2.2 : 1.5, stage.width / (emphasis ? 520 : 680));
     ctx.setLineDash(dashed ? [7, 5] : []);
+    ctx.globalAlpha = emphasis ? 1 : .86;
     ctx.strokeRect(box.x, box.y, box.w, box.h);
     ctx.setLineDash([]);
     const corner = Math.min(16, box.w / 4, box.h / 4);
-    ctx.lineWidth = Math.max(2.5, stage.width / 400);
+    ctx.lineWidth = Math.max(emphasis ? 3 : 2.2, stage.width / (emphasis ? 340 : 430));
     const points = [
       [box.x, box.y, 1, 1], [box.x + box.w, box.y, -1, 1],
       [box.x, box.y + box.h, 1, -1], [box.x + box.w, box.y + box.h, -1, -1]
@@ -1152,52 +1130,92 @@
     tctx.fillText(`${frame.width},${frame.height}`, ox + plotW - 5, oy + plotH - 7);
     tctx.textAlign = "left";
 
-    $("traceEmpty").style.display = path.length ? "none" : "grid";
-    $("pointCount").textContent = `${path.length} 个采样点`;
-    if (!path.length) {
+    const totalPoints = targets.reduce((sum, t) => sum + t.path.length, 0);
+    $("traceEmpty").style.display = totalPoints ? "none" : "grid";
+    $("pointCount").textContent = targets.length
+      ? `${targets.length} 个目标 · ${totalPoints} 采样点`
+      : "0 个采样点";
+    if (!totalPoints) {
       $("coords").innerHTML = "X — &nbsp; Y —";
       return;
     }
-    const points = path.map(p => ({ x: ox + p.x * scale, y: oy + p.y * scale }));
-    const current = points[points.length - 1];
-    $("coords").textContent = `X ${Math.round(path[path.length - 1].x)}   Y ${Math.round(path[path.length - 1].y)}`;
 
-    if (showPath) {
-      for (let i = 1; i < points.length; i++) {
-        const alpha = .12 + .78 * (i / points.length);
-        tctx.strokeStyle = `rgba(201,244,91,${alpha})`;
-        tctx.lineWidth = traceWidth;
-        tctx.lineCap = "round";
-        tctx.lineJoin = "round";
-        tctx.beginPath();
-        tctx.moveTo(points[i - 1].x, points[i - 1].y);
-        tctx.lineTo(points[i].x, points[i].y);
-        tctx.stroke();
+    targets.forEach(target => {
+      const points = target.path.map(p => ({ x: ox + p.x * scale, y: oy + p.y * scale }));
+      if (!points.length) return;
+      if (showPath) {
+        const stride = Math.max(1, Math.floor(points.length / 420));
+        for (let i = stride; i < points.length; i += stride) {
+          const alpha = .12 + .78 * (i / points.length);
+          tctx.strokeStyle = hexToRgba(target.color, alpha);
+          tctx.lineWidth = traceWidth;
+          tctx.lineCap = "round";
+          tctx.lineJoin = "round";
+          tctx.beginPath();
+          tctx.moveTo(points[i - stride].x, points[i - stride].y);
+          tctx.lineTo(points[i].x, points[i].y);
+          tctx.stroke();
+        }
+        if (points.length - 1 >= stride && (points.length - 1) % stride !== 0) {
+          const from = points[points.length - 1 - stride];
+          const to = points[points.length - 1];
+          tctx.strokeStyle = hexToRgba(target.color, .9);
+          tctx.lineWidth = traceWidth;
+          tctx.beginPath();
+          tctx.moveTo(from.x, from.y);
+          tctx.lineTo(to.x, to.y);
+          tctx.stroke();
+        }
+        const start = points[0];
+        tctx.fillStyle = "#0c1218";
+        tctx.strokeStyle = hexToRgba(target.color, .85);
+        tctx.lineWidth = 1.5;
+        tctx.beginPath(); tctx.arc(start.x, start.y, 4, 0, Math.PI * 2); tctx.fill(); tctx.stroke();
       }
-      const start = points[0];
-      tctx.fillStyle = "#0c1218";
-      tctx.strokeStyle = "rgba(220,231,235,.65)";
-      tctx.lineWidth = 1.5;
-      tctx.beginPath(); tctx.arc(start.x, start.y, 4, 0, Math.PI * 2); tctx.fill(); tctx.stroke();
+      const current = points[points.length - 1];
+      const glow = target.id === activeTargetId ? .3 : .16;
+      tctx.fillStyle = hexToRgba(target.color, glow);
+      tctx.beginPath(); tctx.arc(current.x, current.y, 11, 0, Math.PI * 2); tctx.fill();
+      tctx.fillStyle = target.color;
+      tctx.beginPath(); tctx.arc(current.x, current.y, 4, 0, Math.PI * 2); tctx.fill();
+    });
+
+    const active = getActive();
+    if (active && active.path.length) {
+      const last = active.path[active.path.length - 1];
+      $("coords").textContent = `X ${Math.round(last.x)}   Y ${Math.round(last.y)}`;
     }
-    tctx.fillStyle = "rgba(201,244,91,.13)";
-    tctx.beginPath(); tctx.arc(current.x, current.y, 11, 0, Math.PI * 2); tctx.fill();
-    tctx.fillStyle = "#c9f45b";
-    tctx.beginPath(); tctx.arc(current.x, current.y, 4, 0, Math.PI * 2); tctx.fill();
+  }
+
+  function hexToRgba(hex, alpha) {
+    const value = hex.replace("#", "");
+    const r = parseInt(value.slice(0, 2), 16);
+    const g = parseInt(value.slice(2, 4), 16);
+    const b = parseInt(value.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
   }
 
   function updateStats() {
-    const active = tracking || trackStartedAt > 0;
-    const runningDuration = tracking && playing && !trackingPaused && durationResumedAt ? performance.now() - durationResumedAt : 0;
-    const duration = active ? (trackedDuration + runningDuration) / 1000 : 0;
-    $("durationStat").innerHTML = `${duration.toFixed(1)}<small>s</small>`;
-    $("distanceStat").innerHTML = `${Math.round(totalDistance)}<small>px</small>`;
-    $("speedStat").innerHTML = `${Math.round(speed)}<small>px/s</small>`;
-    $("fpsStat").innerHTML = `${Math.round(fps)}<small>fps</small>`;
-    const percent = active ? Math.round(clamp(confidence, 0, 1) * 100) : 0;
-    $("confidenceText").textContent = active ? percent + "%" : "—";
+    const active = getActive();
+    if (!active) {
+      $("durationStat").innerHTML = `0.0<small>s</small>`;
+      $("distanceStat").innerHTML = `0<small>px</small>`;
+      $("speedStat").innerHTML = `0<small>px/s</small>`;
+      $("confidenceStat").innerHTML = `—<small>%</small>`;
+      $("confidenceText").textContent = "—";
+      $("confidenceFill").style.width = "0";
+      return;
+    }
+    const running = playing && !trackingPaused && active.durationResumedAt ? performance.now() - active.durationResumedAt : 0;
+    $("durationStat").innerHTML = `${((active.trackedDuration + running) / 1000).toFixed(1)}<small>s</small>`;
+    $("distanceStat").innerHTML = `${Math.round(active.totalDistance)}<small>px</small>`;
+    $("speedStat").innerHTML = `${Math.round(active.speed)}<small>px/s</small>`;
+    const percent = Math.round(clamp(active.confidence, 0, 1) * 100);
+    $("confidenceStat").innerHTML = `${percent}<small>%</small>`;
+    $("confidenceText").textContent = percent + "%";
     $("confidenceFill").style.width = percent + "%";
-    $("confidenceFill").style.background = lostFrames > 3 ? "var(--warning)" : "var(--accent)";
+    $("confidenceFill").style.background = active.lostFrames > 3 ? "var(--warning)" : active.color;
+    syncHudConfidence();
   }
 
   function tick(now) {
@@ -1212,21 +1230,24 @@
       } else if (video.readyState >= 2) {
         fctx.drawImage(video, 0, 0, frame.width, frame.height);
       }
-      if (tracking && !trackingPaused && now - lastTrackAt >= 32) {
-        trackFrame(now);
+      if (targets.length && !trackingPaused && now - lastTrackAt >= 32) {
+        const data = fctx.getImageData(0, 0, frame.width, frame.height);
+        targets.forEach(target => trackTarget(target, data, now));
         lastTrackAt = now;
       }
     }
     drawStage();
     drawTrace();
+    updateBadges();
     fpsFrames++;
-    if (now - fpsWindowAt >= 700) {
+    if (now - fpsWindowAt >= 500) {
       fps = fpsFrames * 1000 / (now - fpsWindowAt);
       fpsFrames = 0;
       fpsWindowAt = now;
     }
     if (now - lastStatAt > 180) {
       updateStats();
+      $("fpsBadge").textContent = String(Math.round(fps));
       const elapsed = sourceType === "demo" ? elapsedBeforeDemo : sourceType === "video" ? video.currentTime : (now - sourceStartedAt) / 1000;
       $("timecode").textContent = formatTime(elapsed || 0);
       lastStatAt = now;
@@ -1234,18 +1255,21 @@
     animationId = requestAnimationFrame(tick);
   }
 
-  function clearPath() {
-    if (!path.length) { toast("当前还没有可清空的轨迹"); return; }
-    const current = path[path.length - 1];
-    path = tracking ? [{ ...current, time: performance.now() }] : [];
-    totalDistance = 0;
-    speed = 0;
+  function clearPaths() {
+    if (!targets.length) { toast("当前没有追踪目标"); return; }
+    const now = performance.now();
+    targets.forEach(t => {
+      const center = { x: t.box.x + t.box.w / 2, y: t.box.y + t.box.h / 2 };
+      t.path = [{ ...center, time: now }];
+      t.totalDistance = 0;
+      t.speed = 0;
+    });
     drawTrace();
-    toast("运动轨迹已清空");
+    toast("已清空所有轨迹");
   }
 
   function exportTrace() {
-    if (!path.length) { toast("开始追踪后才能导出轨迹图像"); return; }
+    if (!targets.length) { toast("开始追踪后才能导出轨迹图像"); return; }
     const output = document.createElement("canvas");
     output.width = trace.width;
     output.height = trace.height + 70;
@@ -1255,10 +1279,10 @@
     out.drawImage(trace, 0, 70);
     out.fillStyle = "#c9f45b";
     out.font = "600 18px sans-serif";
-    out.fillText("迹寻 TrackLab / 运动轨迹", 22, 29);
+    out.fillText("迹寻 TrackLab / 多目标运动轨迹", 22, 29);
     out.fillStyle = "#83909a";
     out.font = "11px sans-serif";
-    out.fillText(`${$("targetName").value} · ${path.length} 个采样点 · ${Math.round(totalDistance)} px`, 22, 51);
+    out.fillText(`${targets.length} 个目标 · ${targets.reduce((s, t) => s + t.path.length, 0)} 采样点`, 22, 51);
     output.toBlob(blob => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
@@ -1270,13 +1294,52 @@
     }, "image/png");
   }
 
+  function buildPalette() {
+    const box = $("palette");
+    box.innerHTML = PALETTE.map(color => `<button class="swatch" type="button" data-color="${color}" style="background:${color}" aria-label="设为 ${color}"></button>`).join("");
+    box.addEventListener("click", event => {
+      const swatch = event.target.closest(".swatch");
+      if (!swatch) return;
+      const active = getActive();
+      if (!active) { toast("请先框选一个目标"); return; }
+      active.color = swatch.dataset.color;
+      renderTargets();
+      drawTrace();
+      toast(`「${active.name}」的框与轨迹颜色已更新`);
+    });
+  }
+
+  $("hudList").addEventListener("click", event => {
+    const item = event.target.closest(".hud-item");
+    if (!item) return;
+    activeTargetId = Number(item.dataset.id);
+    renderTargets();
+    updateStats();
+    drawTrace();
+  });
+
+  $("targetName").addEventListener("input", event => {
+    const active = getActive();
+    if (!active) return;
+    active.name = event.target.value.slice(0, 18) || "未命名目标";
+    const node = $("hudList").querySelector(`[data-id="${active.id}"] .hud-name`);
+    if (node) node.textContent = active.name;
+  });
+  $("targetName").addEventListener("blur", renderTargets);
+
+  $("deleteTargetBtn").addEventListener("click", () => {
+    const active = getActive();
+    if (!active) return;
+    removeTarget(active.id);
+  });
+
   $("uploadBtn").addEventListener("click", () => $("videoInput").click());
   $("videoInput").addEventListener("change", event => {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
     if (!file.type.startsWith("video/")) { toast("请选择有效的视频文件"); return; }
     stopMedia();
-    resetTracking(true);
+    resetTargets(true);
     sourceReady = false;
     sourceType = "video";
     videoUrl = URL.createObjectURL(file);
@@ -1301,7 +1364,7 @@
     try {
       const nextStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       stopMedia();
-      resetTracking(true);
+      resetTargets(true);
       stream = nextStream;
       sourceType = "camera";
       sourceReady = false;
@@ -1324,24 +1387,11 @@
     setPlaying(!playing);
   });
   $("trackPauseBtn").addEventListener("click", toggleTrackingPause);
-  $("selectToolBtn").addEventListener("click", () => setTool("select"));
-  $("penToolBtn").addEventListener("click", () => setTool("pen"));
-  $("eraserToolBtn").addEventListener("click", () => setTool("eraser"));
-  $("penColor").addEventListener("input", () => { if (activeTool !== "pen") setTool("pen"); });
-  $("undoStrokeBtn").addEventListener("click", () => {
-    if (!strokes.length) { toast("当前没有可撤销的笔记"); return; }
-    strokes.pop();
-    currentStroke = null;
-    drawingPointerId = null;
-    renderAnnotations();
-  });
-  $("clearStrokesBtn").addEventListener("click", () => {
-    if (!strokes.length) { toast("当前画面还没有笔记"); return; }
-    strokes = [];
-    currentStroke = null;
-    drawingPointerId = null;
-    renderAnnotations();
-    toast("画面笔记已清空");
+  $("clearTargetsBtn").addEventListener("click", () => resetTargets());
+  $("resetBtn").addEventListener("click", () => resetTargets());
+  $("targetsBtn").addEventListener("click", () => {
+    document.body.classList.add("controls-open");
+    document.body.classList.remove("show-trace");
   });
   $("traceToggleBtn").addEventListener("click", () => {
     const open = document.body.classList.toggle("show-trace");
@@ -1355,13 +1405,6 @@
   });
   $("closeControlsBtn").addEventListener("click", () => document.body.classList.remove("controls-open"));
   $("immersiveBtn").addEventListener("click", () => setImmersive(!document.body.classList.contains("immersive")));
-  $("resetBtn").addEventListener("click", () => { setTool("select"); resetTracking(); });
-  $("reselectBtn").addEventListener("click", () => {
-    setTool("select");
-    resetTracking(true);
-    toast("直接在画面上按住并拖动，即可重新框选");
-  });
-  $("clearTopBtn").addEventListener("click", clearPath);
   $("exportBtn").addEventListener("click", exportTrace);
   $("thresholdRange").addEventListener("input", event => {
     threshold = Number(event.target.value) / 100;
@@ -1373,10 +1416,6 @@
   });
   $("smoothToggle").addEventListener("change", event => { smoothTracking = event.target.checked; });
   $("pathToggle").addEventListener("change", event => { showPath = event.target.checked; drawTrace(); });
-  annotation.addEventListener("pointerdown", onAnnotationDown);
-  annotation.addEventListener("pointermove", onAnnotationMove);
-  annotation.addEventListener("pointerup", onAnnotationUp);
-  annotation.addEventListener("pointercancel", onAnnotationUp);
   stage.addEventListener("pointerdown", onPointerDown);
   stage.addEventListener("pointermove", onPointerMove);
   stage.addEventListener("pointerup", onPointerUp);
@@ -1385,7 +1424,6 @@
     const resume = selection && selection.wasPlaying;
     selecting = false;
     selection = null;
-    $("trackStatus").textContent = "等待框选";
     $("stageHint").classList.remove("hidden");
     setPlaying(Boolean(resume));
   });
@@ -1393,7 +1431,7 @@
   function closeGuide() { $("guideModal").classList.remove("open"); }
   $("guideBtn").addEventListener("click", () => $("guideModal").classList.add("open"));
   $("closeGuideBtn").addEventListener("click", closeGuide);
-  $("startGuideBtn").addEventListener("click", () => { closeGuide(); setTool("select"); });
+  $("startGuideBtn").addEventListener("click", closeGuide);
   $("guideModal").addEventListener("click", event => { if (event.target === $("guideModal")) closeGuide(); });
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") {
@@ -1409,6 +1447,7 @@
   document.addEventListener("visibilitychange", () => { lastTickAt = performance.now(); });
   window.addEventListener("beforeunload", stopMedia);
 
+  buildPalette();
   useDemo();
   resizeTrace();
   cancelAnimationFrame(animationId);
