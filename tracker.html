@@ -112,6 +112,8 @@
   }
   .hud-item:hover { border-color: rgba(255,255,255,.26); }
   .hud-item.active { border-color: currentColor; box-shadow: 0 0 0 1px currentColor inset; }
+  .hud-item.pressing { border-color: var(--danger); background: rgba(255,126,115,.16); }
+  .hud-item.pressing .hud-name { color: #ffd9d5; }
   .hud-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
   .hud-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e6ebef; }
   .hud-conf { font-variant-numeric: tabular-nums; font-weight: 650; color: currentColor; }
@@ -564,6 +566,7 @@
 
   const candidateGray = new Float32Array(SAMPLE_COUNT);
   const candidateRgb = new Float32Array(3);
+  const candidateHist = new Float32Array(64);
 
   function toast(message) {
     clearTimeout(toastTimer);
@@ -715,7 +718,7 @@
     const hud = $("hudList");
     hud.classList.toggle("empty", !targets.length);
     hud.innerHTML = targets.map(t => `
-      <button class="hud-item${t.id === activeTargetId ? " active" : ""}" data-id="${t.id}" type="button" style="color:${t.color}" title="点击切换当前目标">
+      <button class="hud-item${t.id === activeTargetId ? " active" : ""}" data-id="${t.id}" type="button" style="color:${t.color}" title="点击切换，长按删除">
         <span class="hud-dot" style="background:${t.color}"></span>
         <span class="hud-name">${escapeHtml(t.name)}</span>
         <span class="hud-conf" data-conf="${t.id}">${Math.round(t.confidence * 100)}%</span>
@@ -926,7 +929,7 @@
     if (added) $("stageHint").classList.remove("hidden");
   }
 
-  function samplePatch(data, box, output, rgbOutput) {
+  function samplePatch(data, box, output, rgbOutput, histOutput) {
     const imageWidth = data.width;
     let r = 0, g = 0, b = 0;
     for (let sy = 0; sy < SAMPLE; sy++) {
@@ -937,9 +940,11 @@
         const index = sy * SAMPLE + sx;
         const red = data.data[pixel], green = data.data[pixel + 1], blue = data.data[pixel + 2];
         output[index] = red * .299 + green * .587 + blue * .114;
+        if (histOutput) histOutput[((red >> 6) << 4) | ((green >> 6) << 2) | (blue >> 6)] += 1;
         r += red; g += green; b += blue;
       }
     }
+    if (histOutput) for (let i = 0; i < 64; i++) histOutput[i] /= SAMPLE_COUNT;
     if (rgbOutput) {
       rgbOutput[0] = r / SAMPLE_COUNT;
       rgbOutput[1] = g / SAMPLE_COUNT;
@@ -950,8 +955,9 @@
   function makeTemplate(data, box) {
     const gray = new Float32Array(SAMPLE_COUNT);
     const rgb = new Float32Array(3);
-    samplePatch(data, innerBox(box), gray, rgb);
-    return { gray, rgb, chroma: chromaOf(rgb), normalized: normalize(gray) };
+    const histogram = new Float32Array(64);
+    samplePatch(data, innerBox(box), gray, rgb, histogram);
+    return { gray, rgb, histogram, chroma: chromaOf(rgb), normalized: normalize(gray) };
   }
 
   function innerBox(box) {
@@ -1005,7 +1011,8 @@
   }
 
   function matchScore(target, data, box) {
-    samplePatch(data, innerBox(box), candidateGray, candidateRgb);
+    candidateHist.fill(0);
+    samplePatch(data, innerBox(box), candidateGray, candidateRgb, candidateHist);
     const normalized = normalize(candidateGray);
     let dot = 0;
     for (let i = 0; i < SAMPLE_COUNT; i++) dot += normalized.values[i] * target.template.normalized.values[i];
@@ -1014,9 +1021,11 @@
     const chroma = chromaOf(candidateRgb);
     const chromaDistance = Math.abs(chroma[0] - target.template.chroma[0]) + Math.abs(chroma[1] - target.template.chroma[1]) + Math.abs(chroma[2] - target.template.chroma[2]);
     const chromaSimilarity = 1 - Math.min(1, chromaDistance / .5);
+    let histogramSimilarity = 0;
+    for (let i = 0; i < 64; i++) histogramSimilarity += Math.min(candidateHist[i], target.template.histogram[i]);
     const texture = normalized.energy / Math.sqrt(SAMPLE_COUNT);
     const textureWeight = clamp(texture / 9, 0, 1);
-    const score = ncc * .5 + colorSimilarity * .34 + chromaSimilarity * .16;
+    const score = ncc * .44 + colorSimilarity * .24 + chromaSimilarity * .10 + histogramSimilarity * .22;
     return score * (.4 + .6 * textureWeight) * overlapPenalty(target, box);
   }
 
@@ -1043,6 +1052,130 @@
     return best;
   }
 
+  const ZH_LABELS = {
+    "water bottle": "水瓶", "water jug": "水壶", "pitcher": "水壶", "cup": "杯子", "coffee mug": "马克杯",
+    "pop bottle": "饮料瓶", "beer bottle": "啤酒瓶", "beer glass": "啤酒杯", "wine bottle": "酒瓶",
+    "carton": "纸盒", "packet": "包装袋", "plastic bag": "塑料袋", "shopping basket": "购物篮",
+    "basket": "篮子", "bucket": "水桶", "pot": "罐子", "jar": "罐子", "vase": "花瓶",
+    "cellular telephone": "手机", "cellphone": "手机", "ipod": "音乐播放器",
+    "laptop": "笔记本电脑", "notebook": "笔记本", "computer keyboard": "键盘", "space bar": "键盘",
+    "mouse": "鼠标", "monitor": "显示器", "television": "电视", "remote control": "遥控器",
+    "printer": "打印机", "loudspeaker": "音箱", "microphone": "麦克风", "radio": "收音机",
+    "reflex camera": "相机", "digital watch": "手表", "stopwatch": "秒表", "clock": "时钟",
+    "wall clock": "挂钟", "analog clock": "时钟", "book jacket": "书", "comic book": "漫画书",
+    "binder": "文件夹", "ballpoint": "圆珠笔", "chair": "椅子", "folding chair": "折叠椅",
+    "desk": "桌子", "dining table": "餐桌", "couch": "沙发", "bench": "长椅", "table lamp": "台灯",
+    "lampshade": "灯罩", "candle": "蜡烛", "flower pot": "花盆", "potted plant": "盆栽",
+    "backpack": "背包", "purse": "钱包", "wallet": "钱包", "briefcase": "公文包", "suitcase": "行李箱",
+    "umbrella": "雨伞", "sunglasses": "太阳镜", "sunglass": "太阳镜", "running shoe": "运动鞋",
+    "sandal": "凉鞋", "cowboy hat": "帽子", "jersey": "球衣", "suit": "西装", "lab coat": "白大褂",
+    "soccer ball": "足球", "basketball": "篮球", "volleyball": "排球", "tennis ball": "网球",
+    "ping-pong ball": "乒乓球", "golf ball": "高尔夫球", "baseball": "棒球", "rugby ball": "橄榄球",
+    "croquet ball": "槌球", "punching bag": "沙袋", "banana": "香蕉", "orange": "橙子",
+    "lemon": "柠檬", "pineapple": "菠萝", "strawberry": "草莓", "granny smith": "苹果",
+    "pomegranate": "石榴", "fig": "无花果", "pizza": "披萨", "hamburger": "汉堡", "hotdog": "热狗",
+    "sandwich": "三明治", "donut": "甜甜圈", "pretzel": "椒盐卷饼", "bagel": "贝果",
+    "ice cream": "冰淇淋", "espresso": "咖啡", "broccoli": "西兰花", "teddy": "泰迪熊",
+    "jigsaw puzzle": "拼图", "convertible": "汽车", "taxi": "出租车", "minivan": "汽车",
+    "jeep": "越野车", "limousine": "轿车", "pickup": "皮卡", "sports car": "跑车",
+    "bicycle": "自行车", "mountain bike": "山地车", "motorcycle": "摩托车", "moped": "轻便摩托",
+    "airliner": "客机", "train": "火车", "electric locomotive": "火车", "bus": "公交车",
+    "minibus": "小巴", "trolleybus": "无轨电车", "truck": "卡车", "fire engine": "消防车",
+    "ambulance": "救护车", "speedboat": "快艇", "canoe": "独木舟",
+    "golden retriever": "狗", "labrador retriever": "狗", "german shepherd": "狗", "pembroke": "狗",
+    "chihuahua": "狗", "pug": "狗", "husky": "狗", "beagle": "狗", "poodle": "狗",
+    "tabby": "猫", "persian cat": "猫", "siamese cat": "猫", "egyptian cat": "猫"
+  };
+
+  let modelPromise = null;
+  const CDN_FALLBACKS = {
+    tf: [
+      "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js",
+      "https://unpkg.com/@tensorflow/tfjs@4.20.0/dist/tf.min.js",
+      "https://registry.npmmirror.com/@tensorflow/tfjs/4.20.0/files/dist/tf.min.js"
+    ],
+    mobilenet: [
+      "https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js",
+      "https://unpkg.com/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js",
+      "https://registry.npmmirror.com/@tensorflow-models/mobilenet/2.1.1/files/dist/mobilenet.min.js"
+    ]
+  };
+
+  function loadScriptList(sources) {
+    const attempt = index => new Promise((resolve, reject) => {
+      if (index >= sources.length) { reject(new Error("all cdn failed")); return; }
+      const script = document.createElement("script");
+      script.src = sources[index];
+      script.onload = resolve;
+      script.onerror = () => {
+        script.remove();
+        attempt(index + 1).then(resolve, reject);
+      };
+      document.head.appendChild(script);
+    });
+    return attempt(0);
+  }
+
+  function ensureModel() {
+    if (modelPromise) return modelPromise;
+    modelPromise = Promise.resolve()
+      .then(() => (window.tf ? null : loadScriptList(CDN_FALLBACKS.tf)))
+      .then(() => (window.mobilenet ? null : loadScriptList(CDN_FALLBACKS.mobilenet)))
+      .then(() => window.mobilenet.load({ version: 2, alpha: .75 }))
+      .catch(error => {
+        modelPromise = null;
+        throw error;
+      });
+    return modelPromise;
+  }
+
+  function preloadModel() {
+    ensureModel().catch(() => {});
+  }
+
+  function makeCrop(box) {
+    const crop = document.createElement("canvas");
+    crop.width = 224;
+    crop.height = 224;
+    crop.getContext("2d").drawImage(frame, box.x, box.y, box.w, box.h, 0, 0, 224, 224);
+    return crop;
+  }
+
+  function zhLabel(className) {
+    const key = String(className).toLowerCase().split(",")[0].trim();
+    if (ZH_LABELS[key]) return ZH_LABELS[key];
+    const first = key.split(" ")[0];
+    if (ZH_LABELS[first]) return ZH_LABELS[first];
+    return String(className).split(",")[0].replace(/\b\w/g, c => c.toUpperCase());
+  }
+
+  function uniqueName(base) {
+    const used = targets.filter(t => t.name === base).length;
+    return used ? `${base} ${used + 1}` : base;
+  }
+
+  async function classifyTarget(target, crop) {
+    let label = "未知物品";
+    try {
+      const model = await Promise.race([
+        ensureModel(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 9000))
+      ]);
+      const results = await model.classify(crop, 5);
+      const top = results.find(item => item.probability >= .18);
+      if (top) label = zhLabel(top.className);
+    } catch (error) {
+      label = "未知物品";
+    }
+    if (!targets.includes(target)) return;
+    if (target.autoNamed) {
+      target.name = uniqueName(label);
+      renderTargets();
+      updateStats();
+    }
+    toast(label === "未知物品" ? "未能识别该物体，已记为「未知物品」" : `AI 识别结果：${label}`);
+  }
+
   function addTarget(box) {
     if (targets.length >= MAX_TARGETS) {
       toast(`最多同时追踪 ${MAX_TARGETS} 个目标，请先删除一个`);
@@ -1057,7 +1190,8 @@
     const texture = templateData.normalized.energy / Math.sqrt(SAMPLE_COUNT);
     const target = {
       id: numeric,
-      name: `目标 ${String(numeric).padStart(2, "0")}`,
+      name: "识别中…",
+      autoNamed: true,
       color,
       box: { x: box.x, y: box.y, w: box.w, h: box.h },
       template: templateData,
@@ -1077,8 +1211,9 @@
     updateStats();
     drawTrace();
     toast(texture < 4
-      ? `「${target.name}」框内特征偏少，建议紧贴物体重新框选`
-      : `已添加「${target.name}」，继续拖框可添加更多目标`);
+      ? "框内特征偏少，建议紧贴物体重新框选"
+      : "已添加目标，正在识别物体…");
+    classifyTarget(target, makeCrop(box));
     return true;
   }
 
@@ -1151,9 +1286,11 @@
       }
       if (score > .82) {
         const current = new Float32Array(SAMPLE_COUNT);
-        samplePatch(data, innerBox(target.box), current, candidateRgb);
+        const currentHist = new Float32Array(64);
+        samplePatch(data, innerBox(target.box), current, candidateRgb, currentHist);
         for (let i = 0; i < SAMPLE_COUNT; i++) target.template.gray[i] = target.template.gray[i] * .975 + current[i] * .025;
         for (let i = 0; i < 3; i++) target.template.rgb[i] = target.template.rgb[i] * .98 + candidateRgb[i] * .02;
+        for (let i = 0; i < 64; i++) target.template.histogram[i] = target.template.histogram[i] * .96 + currentHist[i] * .04;
         target.template.chroma = chromaOf(target.template.rgb);
         target.template.normalized = normalize(target.template.gray);
       }
@@ -1430,7 +1567,40 @@
     });
   }
 
+  let pressTimer = 0;
+  let pressNode = null;
+  let pressPoint = null;
+  let suppressClick = false;
+
+  function cancelLongPress() {
+    clearTimeout(pressTimer);
+    if (pressNode) pressNode.classList.remove("pressing");
+    pressNode = null;
+    pressPoint = null;
+  }
+
+  $("hudList").addEventListener("pointerdown", event => {
+    const item = event.target.closest(".hud-item");
+    if (!item) return;
+    cancelLongPress();
+    pressNode = item;
+    pressPoint = { x: event.clientX, y: event.clientY };
+    item.classList.add("pressing");
+    pressTimer = setTimeout(() => {
+      const id = Number(item.dataset.id);
+      suppressClick = true;
+      cancelLongPress();
+      removeTarget(id);
+    }, 550);
+  });
+  $("hudList").addEventListener("pointermove", event => {
+    if (!pressPoint) return;
+    if (Math.hypot(event.clientX - pressPoint.x, event.clientY - pressPoint.y) > 12) cancelLongPress();
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(type => $("hudList").addEventListener(type, cancelLongPress));
+
   $("hudList").addEventListener("click", event => {
+    if (suppressClick) { suppressClick = false; return; }
     const item = event.target.closest(".hud-item");
     if (!item) return;
     activeTargetId = Number(item.dataset.id);
@@ -1442,6 +1612,7 @@
   $("targetName").addEventListener("input", event => {
     const active = getActive();
     if (!active) return;
+    active.autoNamed = false;
     active.name = event.target.value.slice(0, 18) || "未命名目标";
     const node = $("hudList").querySelector(`[data-id="${active.id}"] .hud-name`);
     if (node) node.textContent = active.name;
@@ -1579,6 +1750,7 @@
 
   buildPalette();
   useDemo();
+  setTimeout(preloadModel, 1200);
   if (window.matchMedia("(pointer: coarse)").matches && window.matchMedia("(orientation: portrait)").matches) {
     setTimeout(() => toast("建议横屏使用，追踪画面会更大"), 900);
   }
