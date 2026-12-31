@@ -138,9 +138,10 @@ class MMDModel {
   }
 
   async loadTexture(rel, cache, missing) {
+    const relKey = toPath(rel);
     const file = this.findTextureFile(rel);
     if (!file) {
-      if (missing.indexOf(rel) < 0) missing.push(toPath(rel));
+      if (missing.indexOf(relKey) < 0) missing.push(relKey);
       return null;
     }
     const key = pathKey(file.name);
@@ -163,7 +164,7 @@ class MMDModel {
         this.textures.push(tex);
         return { white: false, tex };
       } catch (err) {
-        if (missing.indexOf(rel) < 0) missing.push(toPath(rel));
+        if (missing.indexOf(relKey) < 0) missing.push(relKey);
         return null;
       }
     })();

@@ -1601,8 +1601,15 @@ function fitPhone() {
   const vw = Math.min(window.innerWidth || 1e9, docW || 1e9, window.screen && window.screen.width || 1e9);
   const vh = Math.min(window.innerHeight || 1e9, window.screen && window.screen.height || 1e9);
   const mobile = vw <= 1080;
-  const availW = mobile ? Math.max(240, Math.min(vw - 24, 470)) : Math.min(440, Math.max(300, vw - 80));
-  const availH = mobile ? Math.min(vh * 0.92, 900) : Math.max(520, vh - 76);
+  if (mobile) {
+    // 手机端全屏模式：舞台直接铺满视口，尺寸交给 CSS（含安全区适配），不需要缩放外框
+    phone.style.transform = '';
+    wrap.style.width = '';
+    wrap.style.height = '';
+    return;
+  }
+  const availW = Math.min(440, Math.max(300, vw - 80));
+  const availH = Math.max(520, vh - 104);
   const s = Math.min(1, availW / W, availH / H);
   phone.style.transform = `scale(${s})`;
   wrap.style.width = Math.round(W * s) + 'px';
