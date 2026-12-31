@@ -37,6 +37,35 @@ function mimeOf(name) {
   return MIME[ext] || 'application/octet-stream';
 }
 
+/**
+ * 贴图内容是否为纯白（不透明像素全是接近纯白）——纯白贴图等同白膜，不加载使用它的材质。
+ * 缩小到 64×64 采样判断，忽略完全透明的像素；遇到任何有色/灰色像素即判为非白。
+ */
+function isWhiteImage(img) {
+  try {
+    const w = (img && (img.naturalWidth || img.videoWidth || img.width)) || 0;
+    const h = (img && (img.naturalHeight || img.videoHeight || img.height)) || 0;
+    if (!w || !h) return false;
+    const N = 64;
+    const c = document.createElement('canvas');
+    c.width = N; c.height = N;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.clearRect(0, 0, N, N);
+    ctx.drawImage(img, 0, 0, N, N);
+    const d = ctx.getImageData(0, 0, N, N).data;
+    let opaque = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 8) continue;
+      opaque++;
+      if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) return false;
+    }
+    return opaque > 0;
+  } catch (err) {
+    return false;
+  }
+}
+
 function addDelta(out, index, dx, dy, dz) {
   if (index < 0) return;
   let a = out.get(index);
@@ -121,13 +150,18 @@ class MMDModel {
       this.objectUrls.push(url);
       try {
         const tex = await new THREE.TextureLoader().loadAsync(url);
+        // 纯白贴图等于白膜：不加载用它的材质
+        if (isWhiteImage(tex.image)) {
+          if (tex.dispose) tex.dispose();
+          return { white: true, tex: null };
+        }
         tex.flipY = false; // PMX/PMD UV origin is top-left
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
         tex.anisotropy = 4;
         tex.needsUpdate = true;
         this.textures.push(tex);
-        return tex;
+        return { white: false, tex };
       } catch (err) {
         if (missing.indexOf(rel) < 0) missing.push(toPath(rel));
         return null;
@@ -228,6 +262,7 @@ class MMDModel {
     // 规则：
     //   · 材质声明了贴图但贴图文件缺失 → 该材质对应的面不加载（不渲染、不拿白膜或纯色顶替）；
     //   · 材质本来就没有引用贴图（PMD 常见的纯色材质）→ 按漫反射颜色照常渲染；
+    //   · 贴图本身是纯白色 → 等同白膜，该材质不加载；
     //   · 没有任何材质覆盖的面 → 不加载（不再补默认白膜）。
     const texCache = new Map();
     const missing = [];
@@ -235,6 +270,7 @@ class MMDModel {
     const groups = [];
     let cursor = 0;
     let skipped = 0;
+    let whiteSkipped = 0;
     let textured = 0;
     let pure = 0;
     for (let i = 0; i < data.materials.length; i++) {
@@ -251,11 +287,15 @@ class MMDModel {
       cursor += useFaces;
       const hasTexRef = !!(rel && String(rel).trim());
       let tex = null;
+      let white = false;
       if (hasTexRef) {
         textured++;
-        tex = await this.loadTexture(rel, texCache, missing);
+        const loaded = await this.loadTexture(rel, texCache, missing);
+        if (loaded && loaded.white) white = true;
+        else if (loaded) tex = loaded.tex;
       }
       if (useFaces <= 0) continue;
+      if (white) { whiteSkipped++; continue; } // 纯白贴图 = 白膜，不加载
       if (hasTexRef && !tex) { skipped++; continue; }
       if (!hasTexRef) pure++;
       mats.push(this.materialFor(m, i, tex));
@@ -265,6 +305,7 @@ class MMDModel {
       if (textured && missing.length) {
         throw new Error('找不到贴图文件：' + missing.slice(0, 4).join('、') + (missing.length > 4 ? ' 等' : '') + '，已跳过加载（请把贴图与模型一起导入，或直接导入包含贴图的 .zip / 文件夹）');
       }
+      if (whiteSkipped) throw new Error('模型的贴图都是纯白色（白膜），已跳过加载');
       throw new Error('模型里没有可渲染的材质，已跳过加载');
     }
     for (let i = 0; i < groups.length; i++) geo.addGroup(groups[i].start, groups[i].count, i);
@@ -419,6 +460,7 @@ class MMDModel {
       materials: data.materials.length,
       loadedMaterials: mats.length,
       skippedMaterials: skipped,
+      whiteMaterials: whiteSkipped,
       pureColorMaterials: pure,
       morphs: data.morphs.length,
       textures: this.textures.length,
