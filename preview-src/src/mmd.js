@@ -225,11 +225,14 @@ class MMDModel {
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
 
     // ---------- materials & textures ----------
+    // 只渲染带贴图的材质：没有贴图引用、或贴图文件缺失的材质直接跳过（不拿纯色顶替）。
     const texCache = new Map();
     const missing = [];
     const mats = [];
     const groups = [];
     let cursor = 0;
+    let skipped = 0;
+    let textured = 0;
     for (let i = 0; i < data.materials.length; i++) {
       const m = data.materials[i];
       let rel = null;
@@ -238,20 +241,26 @@ class MMDModel {
       } else {
         rel = m.fileName || null;
       }
-      let tex = null;
-      if (rel && String(rel).trim()) tex = await this.loadTexture(rel, texCache, missing);
-      mats.push(this.materialFor(m, i, tex));
       const fc = Math.max(0, m.faceCount | 0);
-      if (fc > 0 && cursor < faceCount) {
-        const count = Math.min(fc, faceCount - cursor) * 3;
-        groups.push({ start: cursor * 3, count });
-        cursor += Math.min(fc, faceCount - cursor);
+      const startFace = cursor;
+      const useFaces = Math.min(fc, Math.max(0, faceCount - cursor));
+      cursor += useFaces;
+      let tex = null;
+      if (rel && String(rel).trim()) {
+        textured++;
+        tex = await this.loadTexture(rel, texCache, missing);
       }
+      if (useFaces <= 0) continue;
+      if (!tex) { skipped++; continue; }
+      mats.push(this.materialFor(m, i, tex));
+      groups.push({ start: startFace * 3, count: useFaces * 3 });
     }
-    if (cursor < faceCount) {
-      // faces not covered by any material → default white toon
-      mats.push(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.gradient }));
-      groups.push({ start: cursor * 3, count: (faceCount - cursor) * 3 });
+    if (!mats.length) {
+      if (!textured) throw new Error('模型的材质没有引用任何贴图，已跳过加载');
+      if (missing.length) {
+        throw new Error('找不到贴图文件：' + missing.slice(0, 4).join('、') + (missing.length > 4 ? ' 等' : '') + '，已跳过加载（请把贴图与模型一起导入，或直接导入包含贴图的 .zip / 文件夹）');
+      }
+      throw new Error('模型没有可加载的贴图材质，已跳过加载');
     }
     for (let i = 0; i < groups.length; i++) geo.addGroup(groups[i].start, groups[i].count, i);
     this.materials = mats;
@@ -386,6 +395,8 @@ class MMDModel {
       faces: faceCount,
       bones: data.bones.length,
       materials: data.materials.length,
+      loadedMaterials: mats.length,
+      skippedMaterials: skipped,
       morphs: data.morphs.length,
       textures: this.textures.length,
       missing: missing.slice(0, 8),
