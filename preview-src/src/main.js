@@ -756,7 +756,7 @@ function panelModel() {
     const supported = m.supportedBones || [];
     const morphOk = MORPHS.filter(x => m.morphSupport && m.morphSupport[x]);
     const missingLine = (m.missingCount || m.skippedMaterials)
-      ? `<div class="hint warn">${m.missingCount ? `${m.missingCount} 张贴图未随模型选中` : ''}${m.missingCount && m.missing && m.missing.length ? '：' + escapeHtml(m.missing.slice(0, 3).join('、')) + (m.missingCount > 3 ? ' 等' : '') : ''}${m.missingCount && m.skippedMaterials ? '；' : ''}${m.skippedMaterials ? `${m.skippedMaterials} 个无贴图材质未加载` : ''}（不用纯色顶替）</div>`
+      ? `<div class="hint warn">${m.missingCount ? `${m.missingCount} 张贴图未随模型选中` : ''}${m.missingCount && m.missing && m.missing.length ? '：' + escapeHtml(m.missing.slice(0, 3).join('、')) + (m.missingCount > 3 ? ' 等' : '') : ''}${m.missingCount && m.skippedMaterials ? '；' : ''}${m.skippedMaterials ? `${m.skippedMaterials} 个缺贴图材质未加载` : ''}（对应部分不渲染，不用白膜顶替）</div>`
       : '';
     const morphLine = MORPHS.map(x => m.morphSupport && m.morphSupport[x]
       ? `${MORPH_LABEL[x]} → ${escapeHtml(m.morphSupport[x])}`
@@ -784,7 +784,7 @@ function panelModel() {
     </div>
     <div class="note-card">
       <b>关于导入模型</b>
-      <p>模型会跟随内置动作、表情与镜头轨道：骨骼按 MMD 标准名称驱动，表情按名称匹配，缺失的部位保持静止；没有贴图的材质不会加载（不拿纯色顶替），请把贴图与模型一起选入。模型只存在于本次会话，刷新页面后回到内置角色。</p>
+      <p>模型会跟随内置动作、表情与镜头轨道：骨骼按 MMD 标准名称驱动，表情按名称匹配，缺失的部位保持静止。材质声明了贴图但找不到贴图文件的，那一块直接不加载（不渲染，也不用白膜顶替）；模型自带的纯色材质照常显示。模型只存在于本次会话，刷新页面后回到内置角色。</p>
     </div>`;
   }
   return `${modelSwitcher()}
@@ -1430,7 +1430,7 @@ async function importModelFiles(fileList) {
     const m = handle.meta;
     let msg = `已导入「${m.name || m.fileName}」· ${m.bones} 骨骼 / ${m.morphs} 表情`;
     if (m.missingCount) msg += ` · 缺 ${m.missingCount} 张贴图`;
-    if (m.skippedMaterials) msg += ` · 跳过 ${m.skippedMaterials} 个无贴图材质`;
+    if (m.skippedMaterials) msg += ` · ${m.skippedMaterials} 个缺贴图材质未加载`;
     toast(msg);
   } catch (err) {
     console.error(err);

@@ -225,7 +225,10 @@ class MMDModel {
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
 
     // ---------- materials & textures ----------
-    // 只渲染带贴图的材质：没有贴图引用、或贴图文件缺失的材质直接跳过（不拿纯色顶替）。
+    // 规则：
+    //   · 材质声明了贴图但贴图文件缺失 → 该材质对应的面不加载（不渲染、不拿白膜或纯色顶替）；
+    //   · 材质本来就没有引用贴图（PMD 常见的纯色材质）→ 按漫反射颜色照常渲染；
+    //   · 没有任何材质覆盖的面 → 不加载（不再补默认白膜）。
     const texCache = new Map();
     const missing = [];
     const mats = [];
@@ -233,6 +236,7 @@ class MMDModel {
     let cursor = 0;
     let skipped = 0;
     let textured = 0;
+    let pure = 0;
     for (let i = 0; i < data.materials.length; i++) {
       const m = data.materials[i];
       let rel = null;
@@ -245,28 +249,46 @@ class MMDModel {
       const startFace = cursor;
       const useFaces = Math.min(fc, Math.max(0, faceCount - cursor));
       cursor += useFaces;
+      const hasTexRef = !!(rel && String(rel).trim());
       let tex = null;
-      if (rel && String(rel).trim()) {
+      if (hasTexRef) {
         textured++;
         tex = await this.loadTexture(rel, texCache, missing);
       }
       if (useFaces <= 0) continue;
-      if (!tex) { skipped++; continue; }
+      if (hasTexRef && !tex) { skipped++; continue; }
+      if (!hasTexRef) pure++;
       mats.push(this.materialFor(m, i, tex));
       groups.push({ start: startFace * 3, count: useFaces * 3 });
     }
     if (!mats.length) {
-      if (!textured) throw new Error('模型的材质没有引用任何贴图，已跳过加载');
-      if (missing.length) {
+      if (textured && missing.length) {
         throw new Error('找不到贴图文件：' + missing.slice(0, 4).join('、') + (missing.length > 4 ? ' 等' : '') + '，已跳过加载（请把贴图与模型一起导入，或直接导入包含贴图的 .zip / 文件夹）');
       }
-      throw new Error('模型没有可加载的贴图材质，已跳过加载');
+      throw new Error('模型里没有可渲染的材质，已跳过加载');
     }
     for (let i = 0; i < groups.length; i++) geo.addGroup(groups[i].start, groups[i].count, i);
     this.materials = mats;
     this.geometry = geo;
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
+    // 包围盒只统计真正会渲染的面（缺贴图被丢弃的部分不参与缩放与居中）
+    let keptFaces = 0;
+    for (const g of groups) keptFaces += g.count / 3;
+    if (keptFaces >= faceCount) {
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+    } else {
+      const box = new THREE.Box3();
+      const p = new THREE.Vector3();
+      for (const g of groups) {
+        for (let k = g.start; k < g.start + g.count; k++) {
+          const vi = indices[k];
+          p.set(positions[vi * 3], positions[vi * 3 + 1], positions[vi * 3 + 2]);
+          box.expandByPoint(p);
+        }
+      }
+      geo.boundingBox = box;
+      geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    }
     const bb = geo.boundingBox;
     const height = Math.max(0.5, bb.max.y - bb.min.y);
     const scale = TARGET_HEIGHT / height;
@@ -397,6 +419,7 @@ class MMDModel {
       materials: data.materials.length,
       loadedMaterials: mats.length,
       skippedMaterials: skipped,
+      pureColorMaterials: pure,
       morphs: data.morphs.length,
       textures: this.textures.length,
       missing: missing.slice(0, 8),
