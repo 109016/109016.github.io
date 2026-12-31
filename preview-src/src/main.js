@@ -1589,9 +1589,14 @@ $('#btnTimeline').addEventListener('click', () => {
 function fitPhone() {
   const wrap = $('#phoneWrap'), phone = $('#phone');
   const W = 420, H = 870;
-  const mobile = window.innerWidth <= 1080;
-  const availW = mobile ? Math.min(window.innerWidth - 24, 470) : 440;
-  const availH = mobile ? Math.min(window.innerHeight * 0.92, 900) : Math.max(520, window.innerHeight - 76);
+  // 手机浏览器在内容横向溢出时会把布局视口撑宽（innerWidth 变大），
+  // 导致按 innerWidth 算出的缩放比恒为 1。这里用屏幕宽度与文档宽度做上限。
+  const docW = document.documentElement.clientWidth || 0;
+  const vw = Math.min(window.innerWidth || 1e9, docW || 1e9, window.screen && window.screen.width || 1e9);
+  const vh = Math.min(window.innerHeight || 1e9, window.screen && window.screen.height || 1e9);
+  const mobile = vw <= 1080;
+  const availW = mobile ? Math.max(240, Math.min(vw - 24, 470)) : Math.min(440, Math.max(300, vw - 80));
+  const availH = mobile ? Math.min(vh * 0.92, 900) : Math.max(520, vh - 76);
   const s = Math.min(1, availW / W, availH / H);
   phone.style.transform = `scale(${s})`;
   wrap.style.width = Math.round(W * s) + 'px';
