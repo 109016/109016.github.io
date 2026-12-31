@@ -1,0 +1,553 @@
+// MMD model importer — PMX / PMD → three.js SkinnedMesh.
+// Built on mmd-parser (binary parsing + left→right coordinate conversion) so the
+// heavy format work stays in one well-tested place; geometry assembly, toon
+// materials, outline hull and morph deltas are ours so the model fits the stage.
+import * as THREE from 'three';
+import { Parser } from 'mmd-parser';
+import { unzipSync } from 'fflate';
+import { BONES, MORPHS } from './data.js';
+import { qToEuler } from './math.js';
+
+const parser = new Parser();
+const IMAGE_RE = /\.(png|jpe?g|bmp|gif|webp|tga)$/i;
+const MIME = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', bmp: 'image/bmp',
+  gif: 'image/gif', webp: 'image/webp', tga: 'image/x-tga'
+};
+const TARGET_HEIGHT = 1.58; // stage units, matches the built-in character's scale
+
+// Standard MikuMikuDance expression names → common variants found in PMX files.
+const MORPH_ALIASES = {
+  'まばたき': ['まばたき', 'まばたき１', 'まばたき1', 'ウィンク', '目閉じ'],
+  '笑い': ['笑い', 'にこり', 'にっこり', '笑', 'わらい'],
+  'あ': ['あ', 'あ１', 'あ1'],
+  '怒り': ['怒り', 'おこ', 'いかり'],
+  'びっくり': ['びっくり', 'びっくり１', 'びっくり1', 'おどろき', '驚き'],
+  '照れ': ['照れ', '照れ１', '照れ1', '照れ2', '照れ顔', 'てれ']
+};
+
+const toPath = (p) => String(p || '').replace(/\\/g, '/').replace(/^\.?\//, '').replace(/\/+/g, '/');
+const pathKey = (p) => toPath(p).toLowerCase();
+const baseName = (p) => pathKey(p).replace(/^.*\//, '');
+const normName = (s) => String(s || '').normalize('NFKC').trim();
+const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+
+function mimeOf(name) {
+  const ext = pathKey(name).replace(/^.*\./, '');
+  return MIME[ext] || 'application/octet-stream';
+}
+
+function addDelta(out, index, dx, dy, dz) {
+  if (index < 0) return;
+  let a = out.get(index);
+  if (!a) { a = [0, 0, 0]; out.set(index, a); }
+  a[0] += dx; a[1] += dy; a[2] += dz;
+}
+
+function accumulateMorph(data, format, idx, ratio, out, depth = 0) {
+  if (idx < 0 || idx >= data.morphs.length || depth > 8) return;
+  const morph = data.morphs[idx];
+  if (format === 'pmd') {
+    if (idx === 0) return; // morph 0 is the vertex table
+    const base = data.morphs[0];
+    for (const e of morph.elements) {
+      const target = base.elements[e.index];
+      if (!target) continue;
+      addDelta(out, target.index, e.position[0] * ratio, e.position[1] * ratio, e.position[2] * ratio);
+    }
+    return;
+  }
+  if (morph.type === 1) { // vertex
+    for (const e of morph.elements) {
+      addDelta(out, e.index, e.position[0] * ratio, e.position[1] * ratio, e.position[2] * ratio);
+    }
+  } else if (morph.type === 0) { // group
+    for (const e of morph.elements) {
+      accumulateMorph(data, format, e.index, ratio * e.ratio, out, depth + 1);
+    }
+  }
+  // bone / UV / material / flip / impulse morphs are not applied
+}
+
+function makeGradient() {
+  const data = new Uint8Array([64, 142, 208, 255]);
+  const t = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
+  t.minFilter = THREE.NearestFilter;
+  t.magFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+class MMDModel {
+  constructor(data, format, fileName, files) {
+    this.data = data;
+    this.format = format;
+    this.fileName = fileName;
+    this.files = files;
+    this.objectUrls = [];
+    this.gradient = makeGradient();
+    this.toonMaterial = null; // kept for debugging
+    this.geometry = null;
+    this.materials = [];
+    this.textures = [];
+    this.bones = [];
+    this.boneSlots = {};
+    this.markers = [];
+    this.outlineMeshes = [];
+    this.morphTargets = {};
+    this.morphSupport = {};
+    this._lastMorphs = {};
+    this.scale = 1;
+  }
+
+  findTextureFile(rel) {
+    const k = pathKey(rel);
+    return this.files.find(f => pathKey(f.name) === k)
+      || this.files.find(f => baseName(f.name) === baseName(k))
+      || null;
+  }
+
+  async loadTexture(rel, cache, missing) {
+    const file = this.findTextureFile(rel);
+    if (!file) {
+      if (missing.indexOf(rel) < 0) missing.push(toPath(rel));
+      return null;
+    }
+    const key = pathKey(file.name);
+    if (cache.has(key)) return cache.get(key);
+    const job = (async () => {
+      const url = URL.createObjectURL(new Blob([file.bytes], { type: mimeOf(file.name) }));
+      this.objectUrls.push(url);
+      try {
+        const tex = await new THREE.TextureLoader().loadAsync(url);
+        tex.flipY = false; // PMX/PMD UV origin is top-left
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        this.textures.push(tex);
+        return tex;
+      } catch (err) {
+        if (missing.indexOf(rel) < 0) missing.push(toPath(rel));
+        return null;
+      }
+    })();
+    cache.set(key, job);
+    return job;
+  }
+
+  materialFor(m, i, tex) {
+    const d = m.diffuse || [1, 1, 1, 1];
+    const alpha = d.length > 3 ? d[3] : 1;
+    const doubleSided = this.format === 'pmx' ? (m.flag & 0x01) !== 0 : false;
+    const opts = {
+      color: new THREE.Color().setRGB(d[0], d[1], d[2], THREE.SRGBColorSpace),
+      gradientMap: this.gradient,
+      side: (doubleSided || alpha < 0.999) ? THREE.DoubleSide : THREE.FrontSide,
+      transparent: alpha < 0.999,
+      opacity: alpha,
+      alphaTest: tex ? 0.5 : 0,
+      depthWrite: true,
+      emissive: new THREE.Color(0x141414)
+    };
+    if (tex) {
+      opts.map = tex;
+      opts.emissiveMap = tex;
+    }
+    const mat = new THREE.MeshToonMaterial(opts);
+    mat.name = m.name || ('mat' + i);
+    return mat;
+  }
+
+  async build() {
+    const data = this.data, meta = data.metadata, fmt = this.format;
+    const n = meta.vertexCount, faceCount = meta.faceCount;
+    if (!n || !faceCount) throw new Error('模型里没有可用的顶点或面');
+    if (!data.bones || !data.bones.length) throw new Error('模型里没有骨骼数据');
+
+    // ---------- vertex attributes ----------
+    const positions = new Float32Array(n * 3);
+    const normals = new Float32Array(n * 3);
+    const uvs = new Float32Array(n * 2);
+    const skinIndex = new Uint16Array(n * 4);
+    const skinWeight = new Float32Array(n * 4);
+    const boneCount = data.bones.length;
+
+    for (let i = 0; i < n; i++) {
+      const v = data.vertices[i];
+      const o = i * 3;
+      positions[o] = v.position[0]; positions[o + 1] = v.position[1]; positions[o + 2] = v.position[2];
+      let nx = v.normal[0], ny = v.normal[1], nz = v.normal[2];
+      if (!isFinite(nx + ny + nz) || nx * nx + ny * ny + nz * nz < 1e-10) { nx = 0; ny = 1; nz = 0; }
+      normals[o] = nx; normals[o + 1] = ny; normals[o + 2] = nz;
+      uvs[i * 2] = v.uv[0]; uvs[i * 2 + 1] = v.uv[1];
+
+      const srcIdx = v.skinIndices || [0];
+      const srcW = v.skinWeights || [1];
+      let sum = 0;
+      for (let j = 0; j < 4; j++) {
+        let bi = j < srcIdx.length ? srcIdx[j] : 0;
+        let w = j < srcW.length ? srcW[j] : 0;
+        if (bi < 0 || bi >= boneCount) { bi = 0; w = 0; }
+        if (!isFinite(w) || w < 0) w = 0;
+        skinIndex[i * 4 + j] = bi;
+        skinWeight[i * 4 + j] = w;
+        sum += w;
+      }
+      if (sum <= 1e-6) {
+        // fall back to the first valid bone so the vertex doesn't collapse
+        skinIndex[i * 4] = (srcIdx[0] >= 0 && srcIdx[0] < boneCount) ? srcIdx[0] : 0;
+        skinWeight[i * 4] = 1;
+        skinWeight[i * 4 + 1] = skinWeight[i * 4 + 2] = skinWeight[i * 4 + 3] = 0;
+      } else if (Math.abs(sum - 1) > 1e-3) {
+        for (let j = 0; j < 4; j++) skinWeight[i * 4 + j] /= sum;
+      }
+    }
+
+    // ---------- indices ----------
+    const indices = new Uint32Array(faceCount * 3);
+    for (let i = 0; i < faceCount; i++) {
+      const f = data.faces[i];
+      for (let j = 0; j < 3; j++) {
+        let vi = f && f.indices ? f.indices[j] : 0;
+        if (vi < 0 || vi >= n) vi = 0;
+        indices[i * 3 + j] = vi;
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4));
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeight, 4));
+    geo.setIndex(new THREE.BufferAttribute(indices, 1));
+
+    // ---------- materials & textures ----------
+    const texCache = new Map();
+    const missing = [];
+    const mats = [];
+    const groups = [];
+    let cursor = 0;
+    for (let i = 0; i < data.materials.length; i++) {
+      const m = data.materials[i];
+      let rel = null;
+      if (fmt === 'pmx') {
+        if (m.textureIndex >= 0 && data.textures && m.textureIndex < data.textures.length) rel = data.textures[m.textureIndex];
+      } else {
+        rel = m.fileName || null;
+      }
+      let tex = null;
+      if (rel && String(rel).trim()) tex = await this.loadTexture(rel, texCache, missing);
+      mats.push(this.materialFor(m, i, tex));
+      const fc = Math.max(0, m.faceCount | 0);
+      if (fc > 0 && cursor < faceCount) {
+        const count = Math.min(fc, faceCount - cursor) * 3;
+        groups.push({ start: cursor * 3, count });
+        cursor += Math.min(fc, faceCount - cursor);
+      }
+    }
+    if (cursor < faceCount) {
+      // faces not covered by any material → default white toon
+      mats.push(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: this.gradient }));
+      groups.push({ start: cursor * 3, count: (faceCount - cursor) * 3 });
+    }
+    for (let i = 0; i < groups.length; i++) geo.addGroup(groups[i].start, groups[i].count, i);
+    this.materials = mats;
+    this.geometry = geo;
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    const bb = geo.boundingBox;
+    const height = Math.max(0.5, bb.max.y - bb.min.y);
+    const scale = TARGET_HEIGHT / height;
+    this.scale = scale;
+
+    // ---------- bones ----------
+    const bones = data.bones.map((b, i) => {
+      const bone = new THREE.Bone();
+      bone.name = b.name || ('bone_' + i);
+      return bone;
+    });
+    const root = new THREE.Group();
+    root.name = 'mmdRoot';
+    for (let i = 0; i < bones.length; i++) {
+      const b = data.bones[i];
+      const p = b.parentIndex;
+      const parent = (p >= 0 && p < bones.length) ? bones[p] : null;
+      // local offset = world bind position − parent's world bind position
+      const px = parent ? data.bones[p].position[0] : 0;
+      const py = parent ? data.bones[p].position[1] : 0;
+      const pz = parent ? data.bones[p].position[2] : 0;
+      bones[i].position.set(b.position[0] - px, b.position[1] - py, b.position[2] - pz);
+      if (parent) parent.add(bones[i]); else root.add(bones[i]);
+    }
+    this.bones = bones;
+
+    const byName = new Map();
+    data.bones.forEach((b, i) => {
+      const raw = String(b.name || '');
+      if (!byName.has(raw)) byName.set(raw, i);
+      const k = normName(raw);
+      if (!byName.has(k)) byName.set(k, i);
+    });
+    for (const name of BONES) {
+      let idx = byName.get(name);
+      if (idx === undefined) idx = byName.get(normName(name));
+      if (idx === undefined) continue;
+      const b = bones[idx];
+      this.boneSlots[name] = { bone: b, rest: b.position.clone(), index: idx };
+    }
+
+    // ---------- mesh, scale, skeleton ----------
+    const mesh = new THREE.SkinnedMesh(geo, mats);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    root.add(mesh);
+
+    root.scale.setScalar(scale);
+    root.position.set(
+      -((bb.min.x + bb.max.x) / 2) * scale,
+      -bb.min.y * scale,
+      -((bb.min.z + bb.max.z) / 2) * scale
+    );
+    root.updateMatrixWorld(true);
+    const skeleton = new THREE.Skeleton(bones);
+    // bind() without an explicit matrix captures mesh.matrixWorld (root scale included)
+    // and computes bone inverses in the same frame — required by the attached bind mode.
+    mesh.bind(skeleton);
+
+    // Imported models use their toon materials / textures as authored; the built-in
+    // outline hull is not duplicated here (it looked muddy on textured PMX skins).
+    this.outlineMeshes = [];
+
+    // ---------- bone markers for the rig tool ----------
+    const markerNormal = new THREE.MeshBasicMaterial({ color: 0xffd166, depthTest: false, transparent: true });
+    const markerSel = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
+    const markerGeo = new THREE.SphereGeometry(0.024 / scale, 10, 8);
+    const markerData = [];
+    for (const name of BONES) {
+      const slot = this.boneSlots[name];
+      if (!slot) continue;
+      const m = new THREE.Mesh(markerGeo, markerNormal);
+      m.renderOrder = 60;
+      m.visible = false;
+      m.userData.bone = name;
+      m.userData.mats = [markerNormal, markerSel];
+      slot.bone.add(m);
+      markerData.push(m);
+    }
+    this.markers = markerData;
+
+    // ---------- morph targets (vertex + group only) ----------
+    const morphIndex = new Map();
+    data.morphs.forEach((m, i) => {
+      const raw = String(m.name || '');
+      if (!morphIndex.has(raw)) morphIndex.set(raw, i);
+      const k = normName(raw);
+      if (!morphIndex.has(k)) morphIndex.set(k, i);
+    });
+    for (const name of MORPHS) {
+      const aliases = MORPH_ALIASES[name] || [name];
+      let idx = -1;
+      for (const a of aliases) {
+        let found = morphIndex.get(a);
+        if (found === undefined) found = morphIndex.get(normName(a));
+        if (found === undefined) continue;
+        if (fmt === 'pmd' && found === 0) continue;
+        idx = found;
+        break;
+      }
+      if (idx < 0) continue;
+      const out = new Map();
+      accumulateMorph(data, fmt, idx, 1, out);
+      if (!out.size) continue;
+      const mi = new Uint32Array(out.size);
+      const md = new Float32Array(out.size * 3);
+      let k = 0;
+      for (const [vertex, d] of out) {
+        mi[k] = vertex;
+        md[k * 3] = d[0]; md[k * 3 + 1] = d[1]; md[k * 3 + 2] = d[2];
+        k++;
+      }
+      this.morphTargets[name] = { indices: mi, deltas: md };
+      this.morphSupport[name] = data.morphs[idx].name || name;
+    }
+    this.basePositions = positions.slice();
+    this.positionAttr = geo.attributes.position;
+
+    const morphNames = data.morphs.map(m => String(m.name || '').trim()).filter(Boolean);
+    this.meta = {
+      fileName: this.fileName.replace(/^.*\//, ''),
+      name: (meta.modelName || '').trim() || this.fileName.replace(/^.*\//, ''),
+      format: fmt,
+      vertices: n,
+      faces: faceCount,
+      bones: data.bones.length,
+      materials: data.materials.length,
+      morphs: data.morphs.length,
+      textures: this.textures.length,
+      missing: missing.slice(0, 8),
+      missingCount: missing.length,
+      morphSupport: { ...this.morphSupport },
+      supportedBones: BONES.filter(b => this.boneSlots[b]),
+      boneNames: data.bones.map(b => String(b.name || '').trim()).filter(Boolean).slice(0, 400),
+      morphNames: morphNames.slice(0, 400)
+    };
+
+    this.root = root;
+    this.mesh = mesh;
+    this.skeleton = skeleton;
+    this.applyMorphs({});
+    return this;
+  }
+
+  setBone(name, q, posStage) {
+    const slot = this.boneSlots[name];
+    if (!slot) return;
+    slot.bone.quaternion.set(q.x, q.y, q.z, q.w);
+    const s = this.scale || 1;
+    slot.bone.position.set(
+      slot.rest.x + (posStage ? posStage[0] / s : 0),
+      slot.rest.y + (posStage ? posStage[1] / s : 0),
+      slot.rest.z + (posStage ? posStage[2] / s : 0)
+    );
+  }
+
+  resetBones() {
+    for (const name in this.boneSlots) {
+      const slot = this.boneSlots[name];
+      slot.bone.position.copy(slot.rest);
+      slot.bone.quaternion.set(0, 0, 0, 1);
+    }
+  }
+
+  applyMorphs(values) {
+    if (!this.basePositions) return;
+    let changed = false, any = false;
+    for (const name of MORPHS) {
+      const v = clamp01(values[name] || 0);
+      if (Math.abs(v - (this._lastMorphs[name] || 0)) > 0.002) {
+        this._lastMorphs[name] = v;
+        changed = true;
+      }
+      if ((this._lastMorphs[name] || 0) > 0.002) any = true;
+    }
+    if (!changed) return;
+    const arr = this.positionAttr.array;
+    arr.set(this.basePositions);
+    if (any) {
+      for (const name of MORPHS) {
+        const w = this._lastMorphs[name] || 0;
+        const t = this.morphTargets[name];
+        if (!t || w <= 1e-4) continue;
+        const mi = t.indices, md = t.deltas;
+        for (let k = 0; k < mi.length; k++) {
+          const o = mi[k] * 3;
+          arr[o] += md[k * 3] * w;
+          arr[o + 1] += md[k * 3 + 1] * w;
+          arr[o + 2] += md[k * 3 + 2] * w;
+        }
+      }
+    }
+    this.positionAttr.needsUpdate = true;
+  }
+
+  dispose() {
+    if (this.geometry) this.geometry.dispose();
+    for (const m of this.materials) if (m && m.dispose) m.dispose();
+    for (const t of this.textures) if (t && t.dispose) t.dispose();
+    if (this.gradient) this.gradient.dispose();
+    for (const o of this.outlineMeshes) if (o.material) o.material.dispose();
+    for (const u of this.objectUrls) URL.revokeObjectURL(u);
+    this.objectUrls = [];
+  }
+}
+
+/** entries: [{ name, bytes: Uint8Array }] — zip archives are expanded here. */
+export async function loadMMDModel(entries) {
+  const files = [];
+  for (const e of entries) {
+    const name = String(e.name || 'file');
+    let bytes = e.bytes;
+    if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
+    if (!bytes || !bytes.length) continue;
+    if (/\.zip$/i.test(name)) {
+      let list;
+      try { list = unzipSync(bytes); } catch (err) { throw new Error('ZIP 解压失败，文件可能损坏'); }
+      for (const p of Object.keys(list)) {
+        if (p.endsWith('/') || /(^|\/)(__MACOSX|\.DS_Store)/i.test(p)) continue;
+        files.push({ name: p, bytes: list[p] });
+      }
+    } else {
+      files.push({ name, bytes });
+    }
+  }
+  const modelFile = files.find(f => /\.pmx$/i.test(f.name)) || files.find(f => /\.pmd$/i.test(f.name));
+  if (!modelFile) throw new Error('没有找到 .pmx / .pmd 模型文件（也可以整体打包成 .zip）');
+  const format = /\.pmx$/i.test(modelFile.name) ? 'pmx' : 'pmd';
+  const buf = modelFile.bytes.buffer.slice(modelFile.bytes.byteOffset, modelFile.bytes.byteOffset + modelFile.bytes.byteLength);
+  let data;
+  try {
+    data = format === 'pmx' ? parser.parsePmx(buf, true) : parser.parsePmd(buf, true);
+  } catch (err) {
+    let msg = typeof err === 'string' ? err : ((err && err.message) || '文件格式错误');
+    if (/unsupport bone type/i.test(msg)) msg = '模型使用了 QDEF 顶点权重，暂不支持';
+    throw new Error('解析失败：' + msg);
+  }
+  const model = new MMDModel(data, format, modelFile.name, files);
+  return await model.build();
+}
+
+/** VMD → preview keyframes (30 fps, right-handed, 1 MMD unit = 0.08 stage units). */
+export function parseVmdToKeys(bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const buf = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+  let vmd;
+  try { vmd = parser.parseVmd(buf, true); } catch (err) {
+    const msg = typeof err === 'string' ? err : ((err && err.message) || '文件格式错误');
+    throw new Error('解析失败：' + msg);
+  }
+  const UNIT = 0.08;
+  const boneMaps = new Map();
+  const BONE_SET = new Set(BONES);
+  for (const m of vmd.motions) {
+    const name = String(m.boneName || '').trim();
+    if (!BONE_SET.has(name)) continue;
+    const frame = Math.max(0, Math.round(m.frameNum));
+    if (frame > 1800) continue;
+    let map = boneMaps.get(name);
+    if (!map) { map = new Map(); boneMaps.set(name, map); }
+    const q = { x: m.rotation[0], y: m.rotation[1], z: m.rotation[2], w: m.rotation[3] };
+    const e = qToEuler(q);
+    map.set(frame, {
+      bone: name, frame,
+      euler: [e[0], e[1], e[2]],
+      position: [m.position[0] * UNIT, m.position[1] * UNIT, m.position[2] * UNIT]
+    });
+  }
+  const boneKeys = [];
+  for (const [bone, map] of boneMaps) {
+    for (const k of [...map.values()].sort((a, b) => a.frame - b.frame)) boneKeys.push(k);
+  }
+  const morphMaps = new Map();
+  const MORPH_SET = new Set(MORPHS);
+  for (const m of vmd.morphs) {
+    const name = String(m.morphName || '').trim();
+    if (!MORPH_SET.has(name)) continue;
+    const frame = Math.max(0, Math.round(m.frameNum));
+    if (frame > 1800) continue;
+    let map = morphMaps.get(name);
+    if (!map) { map = new Map(); morphMaps.set(name, map); }
+    map.set(frame, { morph: name, frame, value: clamp01(m.weight) });
+  }
+  const morphKeys = [];
+  for (const [morph, map] of morphMaps) {
+    for (const k of [...map.values()].sort((a, b) => a.frame - b.frame)) morphKeys.push(k);
+  }
+  let maxFrame = 0;
+  for (const k of boneKeys) maxFrame = Math.max(maxFrame, k.frame);
+  for (const k of morphKeys) maxFrame = Math.max(maxFrame, k.frame);
+  return { boneKeys, morphKeys, maxFrame, boneNames: [...boneMaps.keys()], morphNames: [...morphMaps.keys()] };
+}
