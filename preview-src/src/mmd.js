@@ -31,6 +31,7 @@ const pathKey = (p) => toPath(p).toLowerCase();
 const baseName = (p) => pathKey(p).replace(/^.*\//, '');
 const normName = (s) => String(s || '').normalize('NFKC').trim();
 const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+const IDENTITY_Q = new THREE.Quaternion();
 
 function mimeOf(name) {
   const ext = pathKey(name).replace(/^.*\./, '');
@@ -122,6 +123,9 @@ class MMDModel {
     this.textures = [];
     this.bones = [];
     this.boneSlots = {};
+    this.ikSlots = {};
+    this.ikSolvers = [];
+    this.grants = [];
     this.markers = [];
     this.outlineMeshes = [];
     this.morphTargets = {};
@@ -372,6 +376,62 @@ class MMDModel {
       this.boneSlots[name] = { bone: b, rest: b.position.clone(), index: idx };
     }
 
+    // ---------- IK chains (足ＩＫ etc.) & grant (付与) bones ----------
+    // Many modern PMX models (like 足D chains) skin the legs to "D" bones that copy
+    // the IK-solved chain rotations via 「付与」. Without IK + grant the legs stay put.
+    this.ikSlots = {};
+    this.ikSolvers = [];
+    this.grants = [];
+    for (let i = 0; i < data.bones.length; i++) {
+      const b = data.bones[i];
+      if (b.grant) {
+        const g = b.grant;
+        const src = bones[g.parentIndex];
+        if (src && src !== bones[i]) {
+          this.grants.push({
+            bone: bones[i], src, rest: bones[i].position.clone(), srcRest: src.position.clone(),
+            ratio: isFinite(g.ratio) ? g.ratio : 1,
+            rot: !!g.affectRotation, pos: !!g.affectPosition, local: !!g.isLocal
+          });
+        }
+      }
+      if (b.ik && Array.isArray(b.ik.links) && b.ik.links.length) {
+        const effIdx = b.ik.effector;
+        if (!(effIdx >= 0 && effIdx < bones.length)) continue;
+        const links = [];
+        let ok = true;
+        for (const l of b.ik.links) {
+          if (!(l.index >= 0 && l.index < bones.length)) { ok = false; break; }
+          let lim = false, lower = [0, 0, 0], upper = [0, 0, 0];
+          if (l.angleLimitation && l.lowerLimitationAngle && l.upperLimitationAngle) {
+            lim = true;
+            // PMX limits are left-handed eulers: mirror x / y for the right-handed rig
+            const lo = l.lowerLimitationAngle, hi = l.upperLimitationAngle;
+            lower = [-hi[0], -hi[1], lo[2]];
+            upper = [-lo[0], -lo[1], hi[2]];
+          }
+          links.push({ bone: bones[l.index], limit: lim, lower, upper });
+        }
+        if (!ok) continue;
+        const solver = {
+          bone: bones[i], name: b.name, effector: bones[effIdx], links,
+          iteration: Math.max(1, Math.min(100, (b.ik.iteration | 0) || 40)),
+          maxAngle: Math.abs(b.ik.maxAngle || 2) || 2,
+          active: false
+        };
+        this.ikSolvers.push(solver);
+        this.ikSlots[normName(b.name || ('ik' + i))] = { bone: bones[i], rest: bones[i].position.clone(), solver };
+      }
+    }
+    this._solveVec1 = new THREE.Vector3();
+    this._solveVec2 = new THREE.Vector3();
+    this._solveVec3 = new THREE.Vector3();
+    this._solveVec4 = new THREE.Vector3();
+    this._solveQ1 = new THREE.Quaternion();
+    this._solveQ2 = new THREE.Quaternion();
+    this._solveQ3 = new THREE.Quaternion();
+    this._solveEuler = new THREE.Euler();
+
     // ---------- mesh, scale, skeleton ----------
     const mesh = new THREE.SkinnedMesh(geo, mats);
     mesh.castShadow = true;
@@ -458,6 +518,9 @@ class MMDModel {
       vertices: n,
       faces: faceCount,
       bones: data.bones.length,
+      ikCount: this.ikSolvers.length,
+      ikNames: this.ikSolvers.map(s => String(s.name || '')),
+      grantCount: this.grants.length,
       materials: data.materials.length,
       loadedMaterials: mats.length,
       skippedMaterials: skipped,
@@ -481,7 +544,8 @@ class MMDModel {
   }
 
   setBone(name, q, posStage) {
-    const slot = this.boneSlots[name];
+    let slot = this.boneSlots[name];
+    if (!slot) slot = this.ikSlots[normName(name)];
     if (!slot) return;
     slot.bone.quaternion.set(q.x, q.y, q.z, q.w);
     const s = this.scale || 1;
@@ -490,6 +554,106 @@ class MMDModel {
       slot.rest.y + (posStage ? posStage[1] / s : 0),
       slot.rest.z + (posStage ? posStage[2] / s : 0)
     );
+    if (slot.solver) slot.solver.active = true;
+  }
+
+  /** Call once per frame before driving bones: IK targets only count as active
+   *  when the action actually keys them (built-in FK motions must not be locked). */
+  beginFrame() {
+    for (const s of this.ikSolvers) s.active = false;
+    for (const k in this.ikSlots) {
+      const slot = this.ikSlots[k];
+      slot.bone.position.copy(slot.rest);
+      slot.bone.quaternion.set(0, 0, 0, 1);
+    }
+  }
+
+  /** Solve active IK chains (CCD), then propagate 「付与」 grant bones. */
+  solveIK() {
+    if (!this.root) return;
+    let anyActive = false;
+    for (const s of this.ikSolvers) if (s.active) { anyActive = true; break; }
+    if (anyActive) {
+      this.root.updateMatrixWorld(true);
+      const v1 = this._solveVec1, v2 = this._solveVec2, lp = this._solveVec3, ep = this._solveVec4;
+      const axis = new THREE.Vector3(), delta = new THREE.Quaternion();
+      const pq = this._solveQ1, cq = this._solveQ2, targetQ = this._solveQ3, eul = this._solveEuler;
+      // world orientation without the root scale (matrixWorld includes it, which
+      // breaks Quaternion.setFromRotationMatrix); pure rotation chain = q_parent * q_local
+      const worldQuat = (bone, out) => {
+        out.copy(bone.quaternion);
+        let p = bone.parent;
+        while (p) { out.premultiply(p.quaternion); p = p.parent; }
+        return out;
+      };
+      for (const ik of this.ikSolvers) {
+        if (!ik.active) continue;
+        const target = new THREE.Vector3().setFromMatrixPosition(ik.bone.matrixWorld);
+        worldQuat(ik.bone, targetQ);
+        for (let it = 0; it < ik.iteration; it++) {
+          let moved = false;
+          for (const link of ik.links) {
+            const lb = link.bone;
+            lp.setFromMatrixPosition(lb.matrixWorld);
+            ep.setFromMatrixPosition(ik.effector.matrixWorld);
+            v1.subVectors(ep, lp);
+            v2.subVectors(target, lp);
+            const l1 = v1.length(), l2 = v2.length();
+            if (l1 < 1e-6 || l2 < 1e-6) continue;
+            axis.crossVectors(v1, v2);
+            const al = axis.length();
+            if (al < 1e-6) continue;
+            axis.divideScalar(al);
+            let ang = Math.atan2(al, v1.dot(v2));
+            if (ang > ik.maxAngle) ang = ik.maxAngle;
+            if (ang < 1e-6) continue;
+            moved = true;
+            delta.setFromAxisAngle(axis, ang);
+            worldQuat(lb.parent, pq);
+            worldQuat(lb, cq);
+            cq.premultiply(delta);
+            lb.quaternion.copy(pq.invert().multiply(cq));
+            if (link.limit) {
+              eul.setFromQuaternion(lb.quaternion, 'XYZ');
+              eul.x = Math.min(link.upper[0], Math.max(link.lower[0], eul.x));
+              eul.y = Math.min(link.upper[1], Math.max(link.lower[1], eul.y));
+              eul.z = Math.min(link.upper[2], Math.max(link.lower[2], eul.z));
+              lb.quaternion.setFromEuler(eul);
+            }
+            lb.updateMatrixWorld(true);
+          }
+          if (!moved) break;
+          ep.setFromMatrixPosition(ik.effector.matrixWorld);
+          if (ep.distanceToSquared(target) < 1e-8) break;
+        }
+        // ankle / toe orientation follows the IK bone's own rotation
+        if (ik.effector && ik.effector.parent) {
+          worldQuat(ik.effector.parent, pq);
+          ik.effector.quaternion.copy(pq.invert().multiply(targetQ));
+          ik.effector.updateMatrixWorld(true);
+        }
+      }
+      this.root.updateMatrixWorld(true);
+    }
+    if (this.grants.length) {
+      let any = false;
+      for (const g of this.grants) {
+        const r = Math.max(-1, Math.min(1, g.ratio));
+        if (g.rot && r !== 0) {
+          g.bone.quaternion.slerpQuaternions(IDENTITY_Q, g.src.quaternion, r);
+          any = true;
+        }
+        if (g.pos && r !== 0) {
+          g.bone.position.set(
+            g.rest.x + (g.src.position.x - g.srcRest.x) * g.ratio,
+            g.rest.y + (g.src.position.y - g.srcRest.y) * g.ratio,
+            g.rest.z + (g.src.position.z - g.srcRest.z) * g.ratio
+          );
+          any = true;
+        }
+      }
+      if (any) this.root.updateMatrixWorld(true);
+    }
   }
 
   resetBones() {
@@ -497,6 +661,16 @@ class MMDModel {
       const slot = this.boneSlots[name];
       slot.bone.position.copy(slot.rest);
       slot.bone.quaternion.set(0, 0, 0, 1);
+    }
+    for (const k in this.ikSlots) {
+      const slot = this.ikSlots[k];
+      slot.bone.position.copy(slot.rest);
+      slot.bone.quaternion.set(0, 0, 0, 1);
+      slot.solver.active = false;
+    }
+    for (const g of this.grants) {
+      g.bone.position.copy(g.rest);
+      g.bone.quaternion.set(0, 0, 0, 1);
     }
   }
 
@@ -588,10 +762,16 @@ export function parseVmdToKeys(bytes) {
   }
   const UNIT = 0.08;
   const boneMaps = new Map();
-  const BONE_SET = new Set(BONES);
+  // Standard bones are stored under their canonical name; IK bones (左足ＩＫ etc.)
+  // are kept too so models with leg IK chains can be posed, normalised to NFKC.
+  const BONE_LOOKUP = new Map(BONES.map(b => [normName(b), b]));
   for (const m of vmd.motions) {
-    const name = String(m.boneName || '').trim();
-    if (!BONE_SET.has(name)) continue;
+    const raw = String(m.boneName || '').trim();
+    const key = normName(raw);
+    const std = BONE_LOOKUP.get(key);
+    const isIK = /IK$/.test(key);
+    if (!std && !isIK) continue;
+    const name = std || key;
     const frame = Math.max(0, Math.round(m.frameNum));
     if (frame > 1800) continue;
     let map = boneMaps.get(name);

@@ -173,6 +173,7 @@ function applyFrame() {
   const useMMD = state.modelKind === 'mmd' && importedHandle;
 
   if (useMMD) {
+    importedHandle.beginFrame();
     for (const name of BONES) {
       if (!importedHandle.boneSlots[name]) continue;
       const s = sampleBone(boneTracks[name], [0, 0, 0], frame);
@@ -188,7 +189,16 @@ function applyFrame() {
       }
       importedHandle.setBone(name, q, s.pos);
     }
+    // IK targets (足ＩＫ etc.): only active when the current action keys them,
+    // so built-in FK motions keep driving the legs directly.
+    for (const ikName in importedHandle.ikSlots) {
+      const track = boneTracks[ikName];
+      if (!track || !track.length) continue;
+      const s = sampleBone(track, [0, 0, 0], frame);
+      importedHandle.setBone(ikName, s.q, s.pos);
+    }
     importedHandle.applyMorphs(mv);
+    importedHandle.solveIK();
   } else {
     for (const name of BONES) {
       const node = world.joints[name];
@@ -788,7 +798,7 @@ function panelModel() {
     </div>
     <div class="note-card">
       <b>关于导入模型</b>
-      <p>模型会跟随内置动作、表情与镜头轨道：骨骼按 MMD 标准名称驱动，表情按名称匹配，缺失的部位保持静止。材质声明了贴图但找不到贴图文件的，或者贴图本身就是纯白色的（白膜），那一块直接不加载（不渲染，也不用白膜顶替）；模型自带的纯色材质照常显示。模型只存在于本次会话，刷新页面后回到内置角色。</p>
+      <p>模型会跟随内置动作、表情与镜头轨道：骨骼按 MMD 标准名称驱动，表情按名称匹配，缺失的部位保持静止；带「足ＩＫ」等 IK 与「付与」骨骼（如 足D）的模型会按 IK 求解后驱动腿部。材质声明了贴图但找不到贴图文件的，或者贴图本身就是纯白色的（白膜），那一块直接不加载（不渲染，也不用白膜顶替）；模型自带的纯色材质照常显示。模型只存在于本次会话，刷新页面后回到内置角色。</p>
     </div>`;
   }
   return `${modelSwitcher()}
@@ -867,7 +877,7 @@ function panelRig() {
     title: BONE_LABEL[b] || b, on: state.selectedBone === b, data: `data-bone="${b}"`, extra: 'class="chip bone-chip' + (state.selectedBone === b ? ' on' : '') + '"'
   })).join('');
   let body = `<div class="chip-row" id="boneChips">${chips}</div>
-    ${usingMMD && chipBones.length < BONES.length ? `<div class="hint">模型匹配到 ${chipBones.length} / ${BONES.length} 根标准骨骼，其余骨骼保持静止。</div>` : ''}
+    ${usingMMD && chipBones.length < BONES.length ? `<div class="hint">模型匹配到 ${chipBones.length} / ${BONES.length} 根标准骨骼，其余骨骼保持静止${usingMMD.ikSolvers && importedHandle.ikSolvers.length ? `；另支持 ${importedHandle.ikSolvers.length} 条 IK 链与 ${importedHandle.grants.length} 根付与骨骼` : ''}。</div>` : ''}
     <div class="row-between">
       ${chip({ id: 'chipShowBones', title: state.showBones ? '隐藏骨骼' : '显示骨骼', iconName: 'stand', on: state.showBones })}
       <span class="hint">第 ${state.currentFrame} 帧 · 拖动即记帧</span>
