@@ -537,3 +537,36 @@ input { font: inherit; }
   .script-area { min-height: 120px; }
 }
 .dockitem, .icbtn, .pbtn, .pill, .chip, .dlg-item, .listrow, .ms-opt { touch-action: manipulation; }
+
+/* ---------------- 自定义图标图片 ---------------- */
+.ic.custom-ic { object-fit: contain; display: block; }
+.icon-page { padding: 6px 8px 18px; }
+.icon-slot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 4px 0 12px; }
+.icon-slot-card { border-radius: 16px; background: var(--well); padding: 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px; }
+.icon-slot-preview { width: 84px; height: 84px; border-radius: 22px; overflow: hidden; background: var(--paper); border: 1px solid var(--line); display: grid; place-items: center; }
+.icon-slot-preview.wide { width: 100%; height: 78px; border-radius: 12px; }
+.icon-slot-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.icon-slot-name { font-size: 13px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: center; }
+.custom-dot { font-size: 9.5px; font-weight: 500; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); padding: 1px 6px; border-radius: 50px; }
+.icon-slot-desc { font-size: 10.5px; line-height: 14px; color: var(--muted); min-height: 28px; }
+.icon-slot-btns { display: flex; gap: 5px; width: 100%; justify-content: center; }
+.icon-slot-btns .pill { min-height: 28px; padding: 4px 9px; font-size: 11.5px; }
+.icon-bulk { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.icon-bulk .pill { flex: 1; justify-content: center; }
+.icon-sec-head { display: flex; align-items: center; justify-content: space-between; }
+.icon-tools { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.icon-search { flex: 1; min-width: 0; height: 36px; border-radius: 11px; border: 1px solid var(--line); background: var(--well); color: var(--text); padding: 0 10px; font-size: 12.5px; outline: none; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.icon-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 3px 6px; border-radius: 12px; border: 1px solid transparent; background: var(--well); color: var(--text); min-width: 0; }
+.icon-cell .ic-wrap { width: 24px; height: 24px; display: grid; place-items: center; }
+.icon-cell .ic-name { font-size: 9.5px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-cell.custom { border-color: color-mix(in srgb, var(--accent) 65%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.icon-cell.custom .ic-name { color: var(--accent); }
+.icon-chooser-btns { display: flex; gap: 7px; margin-top: 10px; }
+.icon-chooser-btns .pill { flex: 1; justify-content: center; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .icon-slot-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .icon-slot-preview { width: 62px; height: 62px; border-radius: 16px; }
+  .icon-slot-preview.wide { height: 56px; }
+  .icon-slot-desc { display: none; }
+}
