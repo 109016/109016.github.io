@@ -161,9 +161,9 @@ input { font: inherit; }
 .sl-step { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; }
 .sl-step .ic { width: 14px; height: 14px; }
 .sl-step.off { opacity: .3; pointer-events: none; }
-.toast-wrap { position: fixed; left: 0; right: 0; bottom: calc(84px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 200; pointer-events: none; }
+.toast-wrap { position: fixed; left: 0; right: 0; top: calc(10px + env(safe-area-inset-top)); bottom: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 200; pointer-events: none; }
 .toast { background: rgba(20,18,28,.92); color: #fff; font-size: 13px; line-height: 18px; padding: 9px 14px; border-radius: 12px; max-width: 84vw; text-align: center; animation: toastIn .2s ease-out; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
-@keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .dialog-shade { position: fixed; inset: 0; background: rgba(0,0,0,.42); z-index: 150; display: grid; place-items: center; padding: 22px; }
 .dialog { width: min(360px, 100%); border-radius: 24px; background: var(--paper); color: var(--text); padding: 22px 20px 12px; box-shadow: 0 20px 60px rgba(0,0,0,.4); border: .5px solid var(--line); }
 .dialog h3 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
@@ -403,8 +403,7 @@ input { font: inherit; }
   .hub-play .icbtn { width: 36px; height: 36px; }
 }
 @media (orientation: landscape) and (max-height: 560px) {
-  /* 平时编辑器：底部工具条改为左侧竖排，给 3D 画面让出完整高度 */
-  .chrome-inner { padding-left: 54px; }
+  /* 平时编辑器：底部工具条保持底部横排（压缩高度），播放条移到右侧 */
   .chrome-top-grad { height: 52px; }
   .chrome-bot-grad { height: 70px; }
   .toprow { padding: 2px 8px; }
@@ -414,17 +413,17 @@ input { font: inherit; }
   .top-actions .icbtn { width: 30px; height: 30px; }
   .presetrow { padding: 2px; }
   .presetrow .p { padding: 4px 8px; font-size: 10.5px; }
-  .chrome-bottom { position: absolute; left: 0; top: 0; bottom: 0; width: 52px; align-items: center; justify-content: flex-start; padding-top: 4px; }
-  .dock { flex-direction: column; width: 48px; height: calc(100% - 12px); max-width: 48px; max-height: none; margin: 4px; padding: 4px 0; overflow-y: auto; overflow-x: hidden; border-radius: 20px; }
-  .dockitem { width: 42px; height: 32px; gap: 0; }
-  .dockitem .ic { width: 16px; height: 16px; }
+  .chrome-bottom { position: absolute; left: 0; right: 0; bottom: 0; width: auto; padding-bottom: 2px; }
+  .dock { flex-direction: row; width: auto; height: auto; max-width: calc(100% - 150px); max-height: none; margin: 2px auto 0; padding: 0 4px; overflow-x: auto; overflow-y: hidden; border-radius: 18px; }
+  .dockitem { width: auto; min-width: 40px; height: 34px; gap: 0; padding: 0 7px; }
+  .dockitem .ic { width: 15px; height: 15px; }
   .dockitem span { font-size: 8px; }
-  .playbar { position: absolute; left: 56px; right: 10px; bottom: 4px; height: 36px; width: auto; max-width: none; margin: 0; border-radius: 18px; }
+  .playbar { position: absolute; left: auto; right: 8px; bottom: 6px; height: 38px; width: min(42vw, 420px); max-width: none; margin: 0; border-radius: 18px; }
   .playbar .pbtn { width: 30px; height: 30px; }
   .playbar .timebox { height: 30px; font-size: 10.5px; }
   .playbar .icbtn { width: 32px !important; height: 32px !important; }
   .playbar .icbtn .ic { width: 16px; height: 16px; }
-  .playbar2 { position: absolute; left: 56px; right: 10px; bottom: 4px; width: auto; max-width: none; margin: 0; padding-bottom: 1px; }
+  .playbar2 { position: absolute; left: 8px; right: auto; bottom: 6px; width: min(42vw, 420px); max-width: none; margin: 0; padding-bottom: 1px; }
   .playbar2 .wordsrow { min-height: 20px; }
   .playbar2 .row .pbtn { width: 30px; height: 30px; }
   .playbar2 .row .icbtn { width: 30px !important; height: 30px !important; }
@@ -522,13 +521,19 @@ input { font: inherit; }
 .market-card img { width: 100%; height: 96px; object-fit: cover; display: block; }
 .market-card .mc-name { font-size: 12px; font-weight: 600; padding: 7px 8px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .market-card .mc-meta { font-size: 10.5px; color: var(--muted); padding: 0 8px; }
-.joystick { position: absolute; left: 12px; bottom: calc(110px + env(safe-area-inset-bottom)); z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: auto; }
-.jstick-base { width: 96px; height: 96px; border-radius: 50%; background: rgba(var(--glass-tint), .52); border: 1px solid var(--line); display: grid; place-items: center; touch-action: none; backdrop-filter: blur(10px); }
+.joystick { position: absolute; left: 12px; bottom: calc(148px + env(safe-area-inset-bottom)); z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: auto; }
+.jstick-base { width: 96px; height: 96px; border-radius: 50%; background: rgba(var(--glass-tint), .7); border: 1px solid var(--border, var(--line)); box-shadow: 0 4px 16px rgba(0,0,0,.14); display: grid; place-items: center; touch-action: none; backdrop-filter: blur(10px); }
 .jstick-knob { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); opacity: .85; transition: transform .05s linear; }
 .jstick-tip { font-size: 10px; color: var(--text); background: rgba(var(--glass-tint), .7); padding: 2px 7px; border-radius: 50px; white-space: nowrap; }
+.joy-btns { position: absolute; right: 14px; bottom: calc(150px + env(safe-area-inset-bottom)); display: flex; gap: 8px; z-index: 30; }
+.jbtn { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line); background: rgba(var(--glass-tint), .55); color: var(--text); font-size: 13.5px; font-weight: 600; backdrop-filter: blur(10px); touch-action: none; -webkit-user-select: none; user-select: none; display: grid; place-items: center; }
+.jbtn.on { background: var(--accent); color: var(--on-accent); transform: scale(1.06); }
 @media (orientation: landscape) and (max-height: 560px) {
-  .joystick { bottom: 46px; left: 60px; }
+  .joystick { bottom: 56px; left: 10px; }
+  .joy-btns { right: 12px; bottom: 52px; }
   .jstick-base { width: 72px; height: 72px; }
   .jstick-knob { width: 30px; height: 30px; }
+  .jbtn { width: 42px; height: 42px; font-size: 12px; }
   .script-area { min-height: 120px; }
 }
+.dockitem, .icbtn, .pbtn, .pill, .chip, .dlg-item, .listrow, .ms-opt { touch-action: manipulation; }
