@@ -8,6 +8,7 @@ import { unzipSync } from 'fflate';
 import { BONES, MORPHS } from './data.js';
 import { qToEuler } from './math.js';
 import { classifySurface, makeCelMaterialState, patchToonMaterial, applyRampToUniforms, CEL_UNIFORMS, PRESET_BY_ID } from './cel.js';
+import { ModelPhysics } from './physics.js';
 
 const parser = new Parser();
 const IMAGE_RE = /\.(png|jpe?g|bmp|gif|webp|tga)$/i;
@@ -233,11 +234,13 @@ class MMDModel {
     const skinIndex = new Uint16Array(n * 4);
     const skinWeight = new Float32Array(n * 4);
     const boneCount = data.bones.length;
+    let fullMinY = Infinity;
 
     for (let i = 0; i < n; i++) {
       const v = data.vertices[i];
       const o = i * 3;
       positions[o] = v.position[0]; positions[o + 1] = v.position[1]; positions[o + 2] = v.position[2];
+      if (positions[o + 1] < fullMinY) fullMinY = positions[o + 1];
       let nx = v.normal[0], ny = v.normal[1], nz = v.normal[2];
       if (!isFinite(nx + ny + nz) || nx * nx + ny * ny + nz * nz < 1e-10) { nx = 0; ny = 1; nz = 0; }
       normals[o] = nx; normals[o + 1] = ny; normals[o + 2] = nz;
@@ -365,6 +368,7 @@ class MMDModel {
     const bones = data.bones.map((b, i) => {
       const bone = new THREE.Bone();
       bone.name = b.name || ('bone_' + i);
+      bone.userData.mi = i;
       return bone;
     });
     const root = new THREE.Group();
@@ -381,6 +385,14 @@ class MMDModel {
       if (parent) parent.add(bones[i]); else root.add(bones[i]);
     }
     this.bones = bones;
+    // 骨骼层级深度 / 拓扑顺序（父在前）：物理与全局姿态计算用
+    const depth = new Int32Array(bones.length);
+    for (let i = 0; i < bones.length; i++) {
+      let d = 0, p = data.bones[i].parentIndex, guard = 0;
+      while (p >= 0 && p < bones.length && guard++ < bones.length) { d++; p = data.bones[p].parentIndex; }
+      depth[i] = d;
+    }
+    this.boneOrder = Array.from(bones.keys()).sort((a, b) => depth[a] - depth[b] || a - b);
     // every bone by NFKC-normalised name (for VMD bone-name matching)
     this.boneLookup = new Map();
     this.restList = [];
@@ -548,6 +560,20 @@ class MMDModel {
     this.basePositions = positions.slice();
     this.positionAttr = geo.attributes.position;
 
+    // 刚体物理（LumiMMD 4.11.0 的 PhysicsWorld / ModelPhysics 移植）
+    this.physicsGroundY = isFinite(fullMinY) ? fullMinY : bb.min.y;
+    this.physics = null;
+    const rigidCount = (data.rigidBodies && data.rigidBodies.length) || 0;
+    if (rigidCount) {
+      try {
+        this.physics = new ModelPhysics(this);
+      } catch (err) {
+        console.warn('physics setup failed', err);
+        this.physics = null;
+      }
+    }
+    this._lastPhys = 0;
+    this._physIdle = 0;
     const morphNames = data.morphs.map(m => String(m.name || '').trim()).filter(Boolean);
     this.meta = {
       fileName: this.fileName.replace(/^.*\//, ''),
@@ -559,6 +585,9 @@ class MMDModel {
       ikCount: this.ikSolvers.length,
       ikNames: this.ikSolvers.map(s => String(s.name || '')),
       grantCount: this.grants.length,
+      rigidBodies: rigidCount,
+      joints: (data.constraints && data.constraints.length) || 0,
+      dynamicBodies: this.physics ? this.physics.writeBack.length : 0,
       materials: data.materials.length,
       loadedMaterials: mats.length,
       skippedMaterials: skipped,
@@ -734,7 +763,40 @@ class MMDModel {
     this.positionAttr.needsUpdate = true;
   }
 
+  // ------------------------------------------------------------------ 刚体物理
+  setPhysicsEnabled(on) {
+    if (!this.physics) return;
+    if (this.physics.enabled !== !!on) this.physics.setEnabled(!!on);
+    this._physIdle = 0;
+  }
+
+  physicsReset() {
+    if (!this.physics) return;
+    this.physics.requestReset();
+    this._physIdle = 0;
+  }
+
+  setPhysicsTuning(t) {
+    if (this.physics) this.physics.applyTuning(t);
+  }
+
+  /** 在动作 + IK 求解之后调用：推进物理并把结果写回头发 / 裙摆等物理骨骼。 */
+  stepPhysics(dt, playing) {
+    const p = this.physics;
+    if (!p || !p.enabled || !p.count) return;
+    if (dt <= 0) return;
+    // 暂停且已经静止一段时间后不再空转，省电
+    if (!playing) {
+      if (this._physIdle > 150) return;
+      this._physIdle++;
+    } else {
+      this._physIdle = 0;
+    }
+    p.update(dt);
+  }
+
   dispose() {
+    this.physics = null;
     if (this.geometry) this.geometry.dispose();
     for (const m of this.materials) if (m && m.dispose) m.dispose();
     for (const t of this.textures) if (t && t.dispose) t.dispose();

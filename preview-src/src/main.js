@@ -37,7 +37,8 @@ const ICON_PATHS = {
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   loop: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
-  sliders: '<path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h7M15 17h5"/><circle cx="16" cy="7" r="1.8"/><circle cx="8" cy="12" r="1.8"/><circle cx="13" cy="17" r="1.8"/>'
+  sliders: '<path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h7M15 17h5"/><circle cx="16" cy="7" r="1.8"/><circle cx="8" cy="12" r="1.8"/><circle cx="13" cy="17" r="1.8"/>',
+  wind: '<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5"/>'
 };
 function icon(name, size = 18) {
   const p = ICON_PATHS[name] || ICON_PATHS.sparkles;
@@ -91,7 +92,7 @@ const DEFAULT = () => ({
   lightStyle: 'lumi', lightIntensity: 1, ambient: 1, bloom: 0.42, exposure: 0, saturation: 1.06, outline: true,
   stageStyle: 'neon', showGrid: true, showParticles: true, showBones: false,
   characterVisible: true, characterScale: 1, speed: 1, volume: 0.8,
-  modelKind: 'builtin', modelMeta: null, matPreset: 'mmd',
+  modelKind: 'builtin', modelMeta: null, matPreset: 'mmd', physicsOn: true,
   currentFrame: 0, time: 0, isPlaying: false,
   activeTool: null, selectedBone: '上半身', timelineExpanded: true,
   audioName: null, freeCam: { ...CAMERA_PRESETS.front }, activePreset: 'dance'
@@ -203,6 +204,14 @@ function applyFrame() {
     }
     importedHandle.applyMorphs(mv);
     importedHandle.solveIK();
+    if (importedHandle.physics) {
+      importedHandle.setPhysicsEnabled(state.physicsOn);
+      const now = performance.now();
+      if (!importedHandle._lastPhys) importedHandle._lastPhys = now;
+      const pdt = Math.min(0.05, Math.max(0, (now - importedHandle._lastPhys) / 1000));
+      importedHandle._lastPhys = now;
+      importedHandle.stepPhysics(pdt, state.isPlaying);
+    }
   } else {
     for (const name of BONES) {
       const node = world.joints[name];
@@ -286,6 +295,7 @@ function seekFrame(f) {
   f = clamp(Math.round(f), 0, state.duration);
   state.currentFrame = f;
   state.time = f / FPS;
+  if (importedHandle) importedHandle.physicsReset();
   syncAudio();
   applyFrame();
   onFrameChanged();
@@ -311,6 +321,7 @@ function advance(dt) {
   if (state.time >= dur) {
     if (state.loop) {
       state.time = state.time % dur;
+      if (importedHandle) importedHandle.physicsReset();
       if (audioEl.src) {
         audioEl.currentTime = Math.min(state.time, Math.max(0, (audioEl.duration || dur) - 0.02));
         audioEl.play().catch(() => {});
@@ -360,6 +371,7 @@ function setBone(bone, euler, pos) {
   if (existing) { existing.euler = e; existing.position = p; }
   else state.boneKeys.push({ bone, frame: f, euler: e, position: p });
   state.activePreset = null;
+  if (importedHandle) importedHandle.physicsReset();
   markTracks();
   applyFrame();
   updateKeyCount();
@@ -427,6 +439,7 @@ function clearAllKeys() {
   state.time = 0; state.currentFrame = 0;
   markTracks();
   syncAudio();
+  if (importedHandle) importedHandle.physicsReset();
   applyFrame();
   updatePlaybar();
   updateKeyCount();
@@ -434,6 +447,7 @@ function clearAllKeys() {
 }
 
 function applyMotion(id) {
+  if (importedHandle) importedHandle.physicsReset();
   pause();
   const m = MOTIONS[id] || MOTIONS.dance;
   state.boneKeys = clone(m.boneKeys);
@@ -763,6 +777,13 @@ function modelSwitcher() {
   </div>`;
 }
 
+function physNote(m) {
+  if (!m.rigidBodies) return '';
+  if (!m.dynamicBodies) return ' · 全部跟随骨骼（无可演算刚体）';
+  if (!state.physicsOn) return ` · ${m.dynamicBodies} 个可演算刚体已暂停`;
+  return ` · ${m.dynamicBodies} 个可演算（头发 / 裙摆 / 饰品会随动作摆动）`;
+}
+
 function panelModel() {
   const useMMD = state.modelKind === 'mmd' && importedHandle && importedHandle.meta;
   if (useMMD) {
@@ -794,6 +815,11 @@ function panelModel() {
       <div class="stat-card"><b>${morphOk.length}/6</b><span>表情匹配</span></div>
       <div class="stat-card"><b id="statKeys">${state.boneKeys.length}</b><span>关键帧</span></div>
     </div>
+    ${m.rigidBodies ? `<div class="row-between">
+      ${chip({ id: 'chipPhysics', title: state.physicsOn ? '刚体物理：开' : '刚体物理：关', iconName: 'wind', on: state.physicsOn })}
+      <button class="btn ghost" id="btnPhysReset" style="min-height:32px;padding:0 10px">${icon('reset', 11)}重置物理</button>
+    </div>
+    <div class="hint">${m.rigidBodies} 个刚体 · ${m.joints} 个关节{physNote(m)}</div>` : ''}
     ${missingLine}
     <div class="hint">表情名称匹配：${morphLine}</div>
     <div class="btn-row">
@@ -802,7 +828,7 @@ function panelModel() {
     </div>
     <div class="note-card">
       <b>关于导入模型</b>
-      <p>模型会跟随内置动作、表情与镜头轨道：骨骼按 MMD 标准名称驱动，表情按名称匹配；播放 VMD 动作时，模型里与 VMD 骨骼名匹配的全部骨骼（手指、肩、上半身2、下半身、腰、捩骨等）都会驱动，带「足ＩＫ」等 IK 与「付与」骨骼（如 足D）的会按 IK 求解后驱动腿部。材质声明了贴图但找不到贴图文件的，或者贴图本身就是纯白色的（白膜），那一块直接不加载（不渲染，也不用白膜顶替）；模型自带的纯色材质照常显示。模型只存在于本次会话，刷新页面后回到内置角色。</p>
+      <p>模型会跟随内置动作、表情与镜头轨道：骨骼按 MMD 标准名称驱动，表情按名称匹配；播放 VMD 动作时，模型里与 VMD 骨骼名匹配的全部骨骼（手指、肩、上半身2、下半身、腰、捩骨等）都会驱动，带「足ＩＫ」等 IK 与「付与」骨骼（如 足D）的会按 IK 求解后驱动腿部。材质声明了贴图但找不到贴图文件的，或者贴图本身就是纯白色的（白膜），那一块直接不加载（不渲染，也不用白膜顶替）；模型自带的纯色材质照常显示。模型自带刚体与关节时，头发、裙摆、饰品会按 PMX 里的物理参数实时摆动（可开关、可重置）；模型只存在于本次会话，刷新页面后回到内置角色。</p>
     </div>`;
   }
   return `${modelSwitcher()}
@@ -839,11 +865,22 @@ function bindModel(host) {
   on(host, '#btnImportModel', 'click', () => $('#fileModel').click());
   on(host, '#btnImportFolder', 'click', () => $('#fileModelDir').click());
   on(host, '#btnRemoveModel', 'click', () => removeImportedModel());
+  on(host, '#chipPhysics', 'click', () => {
+    state.physicsOn = !state.physicsOn;
+    if (importedHandle) { importedHandle.setPhysicsEnabled(state.physicsOn); importedHandle.physicsReset(); }
+    renderPanel();
+    applyFrame();
+  });
+  on(host, '#btnPhysReset', 'click', () => {
+    if (importedHandle) { importedHandle.physicsReset(); applyFrame(); }
+    toast('物理已重置');
+  });
   $$('[data-model-kind]', host).forEach(b => b.addEventListener('click', () => switchModelKind(b.dataset.modelKind)));
 }
 
 function switchModelKind(kind) {
   if (kind === 'mmd' && !importedHandle) return;
+  if (importedHandle) importedHandle.physicsReset();
   state.modelKind = kind;
   world.setActiveHandle(kind === 'mmd' ? importedHandle : null);
   if (kind === 'mmd') {
@@ -1320,7 +1357,7 @@ function exportProject() {
     lightStyle: state.lightStyle, lightIntensity: state.lightIntensity, ambient: state.ambient, bloom: state.bloom,
     exposure: state.exposure, saturation: state.saturation, outline: state.outline,
     stageStyle: state.stageStyle, showGrid: state.showGrid, showParticles: state.showParticles,
-    showBones: !!state.showBones, matPreset: state.matPreset,
+    showBones: !!state.showBones, matPreset: state.matPreset, physicsOn: state.physicsOn,
     characterVisible: state.characterVisible, characterScale: state.characterScale,
     volume: 0.8, audioFileName: state.audioName || null
   };
@@ -1351,6 +1388,7 @@ function loadProjectData(obj) {
   if (obj.showGrid !== undefined) state.showGrid = !!obj.showGrid;
   if (obj.showParticles !== undefined) state.showParticles = !!obj.showParticles;
   state.matPreset = PRESET_BY_ID[obj.matPreset] ? obj.matPreset : 'mmd';
+  if (obj.physicsOn !== undefined) state.physicsOn = !!obj.physicsOn;
   if (obj.characterVisible !== undefined) state.characterVisible = !!obj.characterVisible;
   if (obj.characterScale !== undefined) state.characterScale = clamp(Number(obj.characterScale) || 1, 0.7, 1.35);
   state.time = 0; state.currentFrame = 0;
@@ -1458,6 +1496,7 @@ async function importModelFiles(fileList) {
     if (m.missingCount) msg += ` · 缺 ${m.missingCount} 张贴图`;
     if (m.skippedMaterials) msg += ` · ${m.skippedMaterials} 个缺贴图材质未加载`;
     if (m.whiteMaterials) msg += ` · ${m.whiteMaterials} 个纯白贴图材质未加载`;
+    if (m.rigidBodies) msg += ` · ${m.rigidBodies} 刚体`;
     toast(msg);
   } catch (err) {
     console.error(err);
@@ -1482,6 +1521,7 @@ async function importVmdFile(file) {
     state.time = 0; state.currentFrame = 0;
     markTracks();
     syncAudio();
+    if (importedHandle) importedHandle.physicsReset();
     applyFrame();
     updateChrome();
     renderPanel();
