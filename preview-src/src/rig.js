@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { qFromEuler, DEG } from './math.js';
 import { BONES, REST, STAGES, LIGHTS } from './data.js';
+import { CEL_UNIFORMS } from './cel.js';
 
 // ---------- module-level caches (one world per page) ----------
 const geos = new Map();
@@ -528,6 +529,9 @@ export function createWorld(canvas) {
     gridMat.opacity = p.gridAlpha;
   }
 
+  const celDir = new THREE.Vector3();
+  const celQ = new THREE.Quaternion();
+
   function applyLights(state) {
     const p = LIGHTS[state.lightStyle] || LIGHTS.lumi;
     const bright = (STAGES[state.stageStyle] || STAGES.neon).bright;
@@ -552,6 +556,13 @@ export function createWorld(canvas) {
     canvas.style.filter = `saturate(${state.saturation})`;
     grid.visible = state.showGrid;
     particleRoot.visible = state.showParticles;
+
+    // 三渲二预设的全局量：主光方向（视空间）、灯光色（MMD 基准 0.6）、边缘光色
+    celDir.copy(keyLight.position).normalize().applyQuaternion(celQ.copy(camera.quaternion).invert());
+    CEL_UNIFORMS.uCelLightDir.value.copy(celDir);
+    const ki = Math.min(1.5, keyLight.intensity);
+    CEL_UNIFORMS.uCelLightTint.value.set(keyLight.color.r * ki * 0.6, keyLight.color.g * ki * 0.6, keyLight.color.b * ki * 0.6);
+    CEL_UNIFORMS.uCelRimColor.value.copy(keyLight.color);
   }
 
   function updateParticles(t) {

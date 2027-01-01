@@ -2,6 +2,7 @@ import { DEG, clamp, qFromEuler, qMul, sampleBone, sampleMorph, sampleCamera } f
 import { BONES, BONE_LABEL, REST, MORPHS, MORPH_LABEL, FPS, STAGES, LIGHTS, CAMERA_PRESETS } from './data.js';
 import { createWorld } from './rig.js';
 import { loadMMDModel, parseVmdToKeys } from './mmd.js';
+import { MATERIAL_PRESETS, PRESET_BY_ID } from './cel.js';
 
 // =====================================================================
 // Icons
@@ -90,7 +91,7 @@ const DEFAULT = () => ({
   lightStyle: 'lumi', lightIntensity: 1, ambient: 1, bloom: 0.42, exposure: 0, saturation: 1.06, outline: true,
   stageStyle: 'neon', showGrid: true, showParticles: true, showBones: false,
   characterVisible: true, characterScale: 1, speed: 1, volume: 0.8,
-  modelKind: 'builtin', modelMeta: null,
+  modelKind: 'builtin', modelMeta: null, matPreset: 'mmd',
   currentFrame: 0, time: 0, isPlaying: false,
   activeTool: null, selectedBone: '上半身', timelineExpanded: true,
   audioName: null, freeCam: { ...CAMERA_PRESETS.front }, activePreset: 'dance'
@@ -172,6 +173,7 @@ function applyFrame() {
   const mv = {};
   for (const m of MORPHS) mv[m] = sampleMorph(morphTracks[m], frame);
   const useMMD = state.modelKind === 'mmd' && importedHandle;
+  if (importedHandle) importedHandle.setRenderPreset(useMMD ? state.matPreset : 'mmd');
 
   if (useMMD) {
     importedHandle.beginFrame();
@@ -1015,7 +1017,13 @@ function clampAfterDuration() {
 }
 
 function panelLight() {
-  return `<div class="chip-row">${Object.keys(LIGHTS).map(k => chip({ title: LIGHTS[k].title, on: state.lightStyle === k, data: `data-light="${k}"` })).join('')}</div>
+  const usingMMD = state.modelKind === 'mmd' && importedHandle;
+  const matPreset = PRESET_BY_ID[state.matPreset] || MATERIAL_PRESETS[0];
+  return `<span class="field-label" style="margin-bottom:0">材质渲染预设</span>
+    <div class="chip-row">${MATERIAL_PRESETS.map(p => chip({ title: p.title, on: state.matPreset === p.id, data: `data-matpreset="${p.id}"` })).join('')}</div>
+    <div class="hint">${escapeHtml(matPreset.hint)}${usingMMD ? '' : '；导入 MMD 模型后生效'}</div>
+    <span class="field-label" style="margin-bottom:0">灯光与画面</span>
+    <div class="chip-row">${Object.keys(LIGHTS).map(k => chip({ title: LIGHTS[k].title, on: state.lightStyle === k, data: `data-light="${k}"` })).join('')}</div>
     ${slider('lIntensity', '主光强度', state.lightIntensity, 0.3, 2, 0.01, state.lightIntensity.toFixed(2))}
     ${slider('lAmbient', '环境光', state.ambient, 0.2, 2, 0.01, state.ambient.toFixed(2))}
     ${slider('lBloom', '泛光 Bloom', state.bloom, 0, 1.2, 0.01, state.bloom.toFixed(2), 'var(--amber)')}
@@ -1028,6 +1036,7 @@ function panelLight() {
 }
 function bindLight(host) {
   $$('[data-light]', host).forEach(ch => ch.addEventListener('click', () => { state.lightStyle = ch.dataset.light; renderPanel(); }));
+  $$('[data-matpreset]', host).forEach(ch => ch.addEventListener('click', () => { state.matPreset = ch.dataset.matpreset; renderPanel(); }));
   const bind = (id, key, fmt, tint) => on(host, '#' + id, 'input', e => {
     const v = +e.target.value;
     state[key] = v;
@@ -1311,7 +1320,7 @@ function exportProject() {
     lightStyle: state.lightStyle, lightIntensity: state.lightIntensity, ambient: state.ambient, bloom: state.bloom,
     exposure: state.exposure, saturation: state.saturation, outline: state.outline,
     stageStyle: state.stageStyle, showGrid: state.showGrid, showParticles: state.showParticles,
-    showBones: !!state.showBones,
+    showBones: !!state.showBones, matPreset: state.matPreset,
     characterVisible: state.characterVisible, characterScale: state.characterScale,
     volume: 0.8, audioFileName: state.audioName || null
   };
@@ -1341,6 +1350,7 @@ function loadProjectData(obj) {
   state.lightStyle = LIGHTS[obj.lightStyle] ? obj.lightStyle : 'lumi';
   if (obj.showGrid !== undefined) state.showGrid = !!obj.showGrid;
   if (obj.showParticles !== undefined) state.showParticles = !!obj.showParticles;
+  state.matPreset = PRESET_BY_ID[obj.matPreset] ? obj.matPreset : 'mmd';
   if (obj.characterVisible !== undefined) state.characterVisible = !!obj.characterVisible;
   if (obj.characterScale !== undefined) state.characterScale = clamp(Number(obj.characterScale) || 1, 0.7, 1.35);
   state.time = 0; state.currentFrame = 0;

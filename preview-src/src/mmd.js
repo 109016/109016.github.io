@@ -7,6 +7,7 @@ import { Parser } from 'mmd-parser';
 import { unzipSync } from 'fflate';
 import { BONES, MORPHS } from './data.js';
 import { qToEuler } from './math.js';
+import { classifySurface, makeCelMaterialState, patchToonMaterial, applyRampToUniforms, CEL_UNIFORMS, PRESET_BY_ID } from './cel.js';
 
 const parser = new Parser();
 const IMAGE_RE = /\.(png|jpe?g|bmp|gif|webp|tga)$/i;
@@ -196,7 +197,27 @@ class MMDModel {
     }
     const mat = new THREE.MeshToonMaterial(opts);
     mat.name = m.name || ('mat' + i);
+    // 三渲二预设：按材质名归类，并挂上 cel 着色器需要的每材质 uniform
+    const cel = makeCelMaterialState(m);
+    mat.userData.celUniforms = cel;
+    mat.userData.surface = classifySurface(m.name, m.englishName);
+    mat.userData.ramp = null;
+    patchToonMaterial(mat, cel);
     return mat;
+  }
+
+  // 套用 LumiMMD 的材质渲染预设（'mmd' = 标准，其余见 cel.js 的 MATERIAL_PRESETS）
+  setRenderPreset(id) {
+    const preset = (id !== 'mmd' && PRESET_BY_ID[id]) ? PRESET_BY_ID[id] : null;
+    this.renderPreset = preset ? preset.id : 'mmd';
+    CEL_UNIFORMS.uCelOn.value = preset ? 1 : 0;
+    for (const mat of (this.materials || [])) {
+      const u = mat.userData.celUniforms;
+      if (!u) continue;
+      const ramp = preset ? preset.ramps[mat.userData.surface || 'FABRIC'] : null;
+      mat.userData.ramp = ramp;
+      applyRampToUniforms(u, ramp);
+    }
   }
 
   async build() {
