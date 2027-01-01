@@ -4679,4 +4679,4 @@ three/build/three.module.js:
    * SPDX-License-Identifier: MIT
    *)
 */
-;window.__APP_VER="LM-"+Math.random().toString(36).slice(2,8).toUpperCase();
+;window.__APP_VER="LM-JUFHGN";
