@@ -4637,8 +4637,8 @@ G.walkGait=function(m,dt,vx,vz){
   apply("legR",-sw2*swing,0,0);
   var kn=.12*A+Math.max(0,Math.sin(ph-.9))*(.85+.4*run)*A;
   var kn2=.12*A+Math.max(0,Math.sin(ph+Math.PI-.9))*(.85+.4*run)*A;
-  apply("kneeL",kn,0,0);
-  apply("kneeR",kn2,0,0);
+  apply("kneeL",-kn,0,0);
+  apply("kneeR",-kn2,0,0);
   apply("ankleL",-sw*.25*A,0,0);
   apply("ankleR",-sw2*.25*A,0,0);
   apply("armL",sw*swing*(.55+.25*run),0,.04*A);
