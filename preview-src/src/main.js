@@ -98,6 +98,7 @@ const DEFAULT = () => ({
 
 let state = DEFAULT();
 const world = createWorld($('#gl'));
+const BONE_SET = new Set(BONES);
 let stageApplied = null;
 let importedHandle = null; // active MMD model handle (kept when switching back to the built-in character)
 
@@ -189,13 +190,14 @@ function applyFrame() {
       }
       importedHandle.setBone(name, q, s.pos);
     }
-    // IK targets (足ＩＫ etc.): only active when the current action keys them,
-    // so built-in FK motions keep driving the legs directly.
-    for (const ikName in importedHandle.ikSlots) {
-      const track = boneTracks[ikName];
+    // Every other skeleton match: fingers, shoulders, 上半身2 / 下半身, 腰, 捩 bones,
+    // eyes and IK targets (足ＩＫ etc. activate their solver only when keyed).
+    for (const name in boneTracks) {
+      if (BONE_SET.has(name) || !importedHandle.boneLookup.has(name)) continue;
+      const track = boneTracks[name];
       if (!track || !track.length) continue;
       const s = sampleBone(track, [0, 0, 0], frame);
-      importedHandle.setBone(ikName, s.q, s.pos);
+      importedHandle.setBone(name, s.q, s.pos);
     }
     importedHandle.applyMorphs(mv);
     importedHandle.solveIK();
@@ -798,7 +800,7 @@ function panelModel() {
     </div>
     <div class="note-card">
       <b>关于导入模型</b>
-      <p>模型会跟随内置动作、表情与镜头轨道：骨骼按 MMD 标准名称驱动，表情按名称匹配，缺失的部位保持静止；带「足ＩＫ」等 IK 与「付与」骨骼（如 足D）的模型会按 IK 求解后驱动腿部。材质声明了贴图但找不到贴图文件的，或者贴图本身就是纯白色的（白膜），那一块直接不加载（不渲染，也不用白膜顶替）；模型自带的纯色材质照常显示。模型只存在于本次会话，刷新页面后回到内置角色。</p>
+      <p>模型会跟随内置动作、表情与镜头轨道：骨骼按 MMD 标准名称驱动，表情按名称匹配；播放 VMD 动作时，模型里与 VMD 骨骼名匹配的全部骨骼（手指、肩、上半身2、下半身、腰、捩骨等）都会驱动，带「足ＩＫ」等 IK 与「付与」骨骼（如 足D）的会按 IK 求解后驱动腿部。材质声明了贴图但找不到贴图文件的，或者贴图本身就是纯白色的（白膜），那一块直接不加载（不渲染，也不用白膜顶替）；模型自带的纯色材质照常显示。模型只存在于本次会话，刷新页面后回到内置角色。</p>
     </div>`;
   }
   return `${modelSwitcher()}
@@ -877,7 +879,7 @@ function panelRig() {
     title: BONE_LABEL[b] || b, on: state.selectedBone === b, data: `data-bone="${b}"`, extra: 'class="chip bone-chip' + (state.selectedBone === b ? ' on' : '') + '"'
   })).join('');
   let body = `<div class="chip-row" id="boneChips">${chips}</div>
-    ${usingMMD && chipBones.length < BONES.length ? `<div class="hint">模型匹配到 ${chipBones.length} / ${BONES.length} 根标准骨骼，其余骨骼保持静止${usingMMD.ikSolvers && importedHandle.ikSolvers.length ? `；另支持 ${importedHandle.ikSolvers.length} 条 IK 链与 ${importedHandle.grants.length} 根付与骨骼` : ''}。</div>` : ''}
+    ${usingMMD && chipBones.length < BONES.length ? `<div class="hint">模型匹配到 ${chipBones.length} / ${BONES.length} 根标准骨骼（内置动作只驱动这 ${BONES.length} 根）；导入 VMD 时模型里与骨骼名匹配的 ${importedHandle.boneLookup.size} 根骨骼都会驱动，含手指、肩、上半身2、下半身、捩骨${importedHandle.ikSolvers.length ? `、${importedHandle.ikSolvers.length} 条 IK 链与 ${importedHandle.grants.length} 根付与骨骼` : ''}。</div>` : ''}
     <div class="row-between">
       ${chip({ id: 'chipShowBones', title: state.showBones ? '隐藏骨骼' : '显示骨骼', iconName: 'stand', on: state.showBones })}
       <span class="hint">第 ${state.currentFrame} 帧 · 拖动即记帧</span>

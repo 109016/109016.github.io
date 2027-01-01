@@ -360,6 +360,16 @@ class MMDModel {
       if (parent) parent.add(bones[i]); else root.add(bones[i]);
     }
     this.bones = bones;
+    // every bone by NFKC-normalised name (for VMD bone-name matching)
+    this.boneLookup = new Map();
+    this.restList = [];
+    for (let i = 0; i < bones.length; i++) {
+      this.restList.push({ bone: bones[i], rest: bones[i].position.clone() });
+      const k = normName(data.bones[i].name || ('bone_' + i));
+      if (!this.boneLookup.has(k)) {
+        this.boneLookup.set(k, { bone: bones[i], rest: bones[i].position.clone(), index: i });
+      }
+    }
 
     const byName = new Map();
     data.bones.forEach((b, i) => {
@@ -420,7 +430,14 @@ class MMDModel {
           active: false
         };
         this.ikSolvers.push(solver);
-        this.ikSlots[normName(b.name || ('ik' + i))] = { bone: bones[i], rest: bones[i].position.clone(), solver };
+        const ikKey = normName(b.name || ('ik' + i));
+        let slot = this.boneLookup.get(ikKey);
+        if (!slot) {
+          slot = { bone: bones[i], rest: bones[i].position.clone(), index: i };
+          this.boneLookup.set(ikKey, slot);
+        }
+        slot.solver = solver;
+        this.ikSlots[ikKey] = slot;
       }
     }
     this._solveVec1 = new THREE.Vector3();
@@ -545,7 +562,7 @@ class MMDModel {
 
   setBone(name, q, posStage) {
     let slot = this.boneSlots[name];
-    if (!slot) slot = this.ikSlots[normName(name)];
+    if (!slot) slot = this.boneLookup.get(normName(name));
     if (!slot) return;
     slot.bone.quaternion.set(q.x, q.y, q.z, q.w);
     const s = this.scale || 1;
@@ -561,10 +578,10 @@ class MMDModel {
    *  when the action actually keys them (built-in FK motions must not be locked). */
   beginFrame() {
     for (const s of this.ikSolvers) s.active = false;
-    for (const k in this.ikSlots) {
-      const slot = this.ikSlots[k];
-      slot.bone.position.copy(slot.rest);
-      slot.bone.quaternion.set(0, 0, 0, 1);
+    for (let i = 0; i < this.restList.length; i++) {
+      const r = this.restList[i];
+      r.bone.position.copy(r.rest);
+      r.bone.quaternion.set(0, 0, 0, 1);
     }
   }
 
@@ -657,21 +674,12 @@ class MMDModel {
   }
 
   resetBones() {
-    for (const name in this.boneSlots) {
-      const slot = this.boneSlots[name];
-      slot.bone.position.copy(slot.rest);
-      slot.bone.quaternion.set(0, 0, 0, 1);
+    for (let i = 0; i < this.restList.length; i++) {
+      const r = this.restList[i];
+      r.bone.position.copy(r.rest);
+      r.bone.quaternion.set(0, 0, 0, 1);
     }
-    for (const k in this.ikSlots) {
-      const slot = this.ikSlots[k];
-      slot.bone.position.copy(slot.rest);
-      slot.bone.quaternion.set(0, 0, 0, 1);
-      slot.solver.active = false;
-    }
-    for (const g of this.grants) {
-      g.bone.position.copy(g.rest);
-      g.bone.quaternion.set(0, 0, 0, 1);
-    }
+    for (const s of this.ikSolvers) s.active = false;
   }
 
   applyMorphs(values) {
@@ -762,15 +770,15 @@ export function parseVmdToKeys(bytes) {
   }
   const UNIT = 0.08;
   const boneMaps = new Map();
-  // Standard bones are stored under their canonical name; IK bones (左足ＩＫ etc.)
-  // are kept too so models with leg IK chains can be posed, normalised to NFKC.
+  // Standard bones are stored under their canonical name; every other track is
+  // kept under its NFKC-normalised name so imported models can drive fingers,
+  // shoulders, 上半身2 / 下半身, 捩 bones, 足ＩＫ etc. by name.
   const BONE_LOOKUP = new Map(BONES.map(b => [normName(b), b]));
   for (const m of vmd.motions) {
     const raw = String(m.boneName || '').trim();
+    if (!raw) continue;
     const key = normName(raw);
     const std = BONE_LOOKUP.get(key);
-    const isIK = /IK$/.test(key);
-    if (!std && !isIK) continue;
     const name = std || key;
     const frame = Math.max(0, Math.round(m.frameNum));
     if (frame > 1800) continue;
