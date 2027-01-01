@@ -2,122 +2,29 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>LumiStage · 把 MMD 舞台装进口袋（iOS）</title>
-<meta name="theme-color" content="#1D1847">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239C8BFF'/%3E%3Cstop offset='.6' stop-color='%236FE6FF'/%3E%3Cstop offset='1' stop-color='%23FFD48A'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%231D1847'/%3E%3Cpath d='M32 10l4.6 12.4L49 27l-12.4 4.6L32 44l-4.6-12.4L15 27l12.4-4.6z' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='52' r='4' fill='%236FE6FF'/%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=20270101e">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#F3F3F4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Lumi MMD">
+<title>Lumi MMD</title>
+<link rel="manifest" href="manifest.webmanifest?v=20270101f">
+<link rel="apple-touch-icon" href="assets/icon-round.png">
+<link rel="icon" href="assets/icon-round.png">
+<link rel="stylesheet" href="style.css?v=20270101f">
 </head>
 <body>
-
-<div class="bg-blobs"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
-<div class="bg-grid"></div>
-
-<main class="showcase">
-  <section class="phone-col">
-    <div class="phone-wrap" id="phoneWrap">
-      <div class="phone" id="phone">
-        <div class="screen">
-          <div class="island"></div>
-          <div class="statusbar">
-            <span>9:41</span>
-            <span class="s-icons">
-              <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="6" width="3" height="6" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
-              <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 4.2C5.2 .9 10.8 .9 14.5 4.2"/><path d="M4 6.7c2.3-2 5.7-2 8 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
-              <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".7" y=".7" width="21" height="10.6" rx="3.2" stroke="currentColor" stroke-opacity=".4" stroke-width="1.1"/><rect x="2.4" y="2.4" width="16" height="7.2" rx="1.9" fill="currentColor"/><path d="M23 4.2v3.6c.9-.3 1.4-1 1.4-1.8s-.5-1.5-1.4-1.8z" fill="currentColor" fill-opacity=".45"/></svg>
-            </span>
-          </div>
-
-          <div class="app">
-            <div class="stage-area" id="stageArea">
-              <div class="stage-sky" id="stageSky"></div>
-              <div class="stage-glow"></div>
-              <div class="stage-vignette"></div>
-              <canvas id="gl"></canvas>
-              <div class="top-wash"></div>
-
-              <header class="topbar">
-                <button class="glass-btn" id="btnMenu" aria-label="菜单">
-                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h11"/></svg>
-                </button>
-                <div class="title-block">
-                  <div class="t" id="projectTitle">鲸鱼少女的舞台</div>
-                  <div class="s"><i></i>LumiStage · 30 fps</div>
-                </div>
-                <span class="spacer"></span>
-                <button class="glass-btn" id="btnShot" aria-label="截图">
-                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1-1.6h6.6l1 1.6h1.2A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.3"/></svg>
-                </button>
-                <button class="glass-btn" id="btnAdd" aria-label="添加">
-                  <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                </button>
-              </header>
-
-              <div class="toast" id="toast"></div>
-            </div>
-
-            <div class="panel-host" id="panelHost"></div>
-
-            <div class="timeline-host" id="timelineHost">
-              <div class="tl-head">
-                <span class="t">时间轴</span>
-                <span class="f" id="tlFrame">帧 0 / 240</span>
-                <span class="audio" id="tlAudio" style="display:none"></span>
-                <button class="tl-collapse" id="btnTlCollapse" aria-label="收起时间轴">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-                </button>
-              </div>
-              <div class="tl-canvas-wrap"><canvas id="tl"></canvas></div>
-            </div>
-
-            <div class="bottombar">
-              <div class="playrow">
-                <button class="playbtn" id="btnPlay" aria-label="播放 / 暂停"></button>
-                <div class="time-block">
-                  <div class="time-main"><b id="timeCur">0.0</b><span id="timeTotal">/ 8.0 s</span></div>
-                  <div class="time-sub" id="timeSub">第 0 帧 · 工作台</div>
-                </div>
-                <span class="spacer"></span>
-                <button class="pill-btn on" id="btnLoop" aria-label="循环">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>
-                </button>
-                <button class="speed-pill" id="btnSpeed">1.0×</button>
-                <button class="pill-btn on" id="btnTimeline" aria-label="时间轴开关">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h7M15 17h5"/><circle cx="16" cy="7" r="1.8"/><circle cx="8" cy="12" r="1.8"/><circle cx="13" cy="17" r="1.8"/></svg>
-                </button>
-              </div>
-              <nav class="dock" id="dock"></nav>
-            </div>
-
-            <div class="home-indicator"></div>
-          </div>
-
-          <div class="backdrop" id="backdrop"></div>
-          <div class="sheet" id="sheet">
-            <div class="sheet-grip"></div>
-            <div class="sheet-scroll" id="sheetScroll"></div>
-          </div>
-
-          <div class="confirm" id="confirm">
-            <h4>新建舞台？</h4>
-            <p>当前舞台的关键帧会被替换，回到默认舞步。建议先导出工程备份。</p>
-            <button class="btn primary" id="confirmYes">新建并载入默认舞步</button>
-            <button class="btn ghost" id="confirmNo">取消</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-</main>
-
-<input type="file" id="fileAudio" accept="audio/*" hidden>
-<input type="file" id="fileProject" accept=".json,application/json" hidden>
+<div id="root">
+  <canvas id="gl"></canvas>
+  <div id="stagebg"></div>
+  <div id="ui"></div>
+</div>
 <input type="file" id="fileModel" multiple hidden>
-<input type="file" id="fileModelDir" webkitdirectory multiple hidden>
-<input type="file" id="fileVmd" hidden>
-
-<script src="motions.js?v=20270101e"></script>
-<script src="app.js?v=20270101e"></script>
+<input type="file" id="fileDir" webkitdirectory multiple hidden>
+<input type="file" id="fileMotion" multiple hidden>
+<input type="file" id="fileAudio" accept="audio/*" hidden>
+<div id="toasts"></div>
+<div id="dialogs"></div>
+<script src="app.js?v=20270101f"></script>
 </body>
 </html>
