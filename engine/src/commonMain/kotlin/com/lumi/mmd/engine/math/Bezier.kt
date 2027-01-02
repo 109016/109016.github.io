@@ -7,7 +7,6 @@ package com.lumi.mmd.engine.math
 object Bezier {
 
     /** 给定归一化时间 x（0..1），返回曲线上的 y。 */
-    @JvmStatic
     fun eval(x1: Float, y1: Float, x2: Float, y2: Float, x: Float): Float {
         if (x <= 0f) return 0f
         if (x >= 1f) return 1f

@@ -25,10 +25,15 @@ jobs:
 
       - name: Copy engine sources into commonMain
         run: |
-          mkdir -p engine/src/commonMain/kotlin/com/lumi/mmd/engine
-          cp -R /tmp/upstream/engine/src/main/kotlin/com/lumi/mmd/engine/. \
-                engine/src/commonMain/kotlin/com/lumi/mmd/engine/
-          find engine/src/commonMain/kotlin/com/lumi/mmd/engine -name '*.kt' | wc -l
+          DEST=engine/src/commonMain/kotlin/com/lumi/mmd/engine
+          mkdir -p "$DEST"
+          # 只同步尚未完成平台迁移的包。已做过 iOS 适配的包（math、EngineInfo）不覆盖，
+          # 否则 @JvmStatic / System.arraycopy 等 JVM-only 写法会被同步回来，导致 iOS 编译失败。
+          for pkg in anim control format fx image mcp mesh model physics render scene script util; do
+            mkdir -p "$DEST/$pkg"
+            cp -R "/tmp/upstream/engine/src/main/kotlin/com/lumi/mmd/engine/$pkg/." "$DEST/$pkg/" 2>/dev/null || true
+          done
+          find "$DEST" -name '*.kt' | wc -l
 
       - name: Commit
         run: |

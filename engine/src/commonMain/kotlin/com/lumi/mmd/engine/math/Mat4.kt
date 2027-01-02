@@ -14,7 +14,6 @@ import kotlin.math.tan
  */
 object Mat4 {
 
-    @JvmStatic
     fun identity(m: FloatArray, o: Int) {
         m[o] = 1f; m[o + 1] = 0f; m[o + 2] = 0f; m[o + 3] = 0f
         m[o + 4] = 0f; m[o + 5] = 1f; m[o + 6] = 0f; m[o + 7] = 0f
@@ -22,13 +21,11 @@ object Mat4 {
         m[o + 12] = 0f; m[o + 13] = 0f; m[o + 14] = 0f; m[o + 15] = 1f
     }
 
-    @JvmStatic
     fun copy(dst: FloatArray, d: Int, src: FloatArray, s: Int) {
-        System.arraycopy(src, s, dst, d, 16)
+        src.copyInto(dst, d, s, s + 16)
     }
 
     /** dst = a · b（通用 4x4）。dst 可以与 a 或 b 完全重合。 */
-    @JvmStatic
     fun mul(dst: FloatArray, d: Int, a: FloatArray, ao: Int, b: FloatArray, bo: Int) {
         val a00 = a[ao]; val a10 = a[ao + 1]; val a20 = a[ao + 2]; val a30 = a[ao + 3]
         val a01 = a[ao + 4]; val a11 = a[ao + 5]; val a21 = a[ao + 6]; val a31 = a[ao + 7]
@@ -57,7 +54,6 @@ object Mat4 {
     }
 
     /** dst = a · b，假定两者都是仿射矩阵（末行 0,0,0,1）。骨骼层级更新用这个，省掉近一半乘法。 */
-    @JvmStatic
     fun mulAffine(dst: FloatArray, d: Int, a: FloatArray, ao: Int, b: FloatArray, bo: Int) {
         val a00 = a[ao]; val a10 = a[ao + 1]; val a20 = a[ao + 2]
         val a01 = a[ao + 4]; val a11 = a[ao + 5]; val a21 = a[ao + 6]
@@ -86,7 +82,6 @@ object Mat4 {
     }
 
     /** m = T(tx,ty,tz) · R(q)。四元数须为单位四元数。 */
-    @JvmStatic
     fun setTR(m: FloatArray, o: Int, tx: Float, ty: Float, tz: Float, qx: Float, qy: Float, qz: Float, qw: Float) {
         val x2 = qx + qx; val y2 = qy + qy; val z2 = qz + qz
         val xx = qx * x2; val xy = qx * y2; val xz = qx * z2
@@ -99,7 +94,6 @@ object Mat4 {
     }
 
     /** m = T · R(q) · S(sx,sy,sz)。 */
-    @JvmStatic
     fun setTRS(
         m: FloatArray, o: Int,
         tx: Float, ty: Float, tz: Float,
@@ -112,20 +106,17 @@ object Mat4 {
         m[o + 8] *= sz; m[o + 9] *= sz; m[o + 10] *= sz
     }
 
-    @JvmStatic
     fun setTranslation(m: FloatArray, o: Int, tx: Float, ty: Float, tz: Float) {
         identity(m, o)
         m[o + 12] = tx; m[o + 13] = ty; m[o + 14] = tz
     }
 
-    @JvmStatic
     fun setScale(m: FloatArray, o: Int, sx: Float, sy: Float, sz: Float) {
         identity(m, o)
         m[o] = sx; m[o + 5] = sy; m[o + 10] = sz
     }
 
     /** 仿射矩阵求逆（3x3 部分可带缩放/剪切）。奇异时写入单位阵并返回 false。dst 可与 src 重合。 */
-    @JvmStatic
     fun invertAffine(dst: FloatArray, d: Int, s: FloatArray, so: Int): Boolean {
         val a00 = s[so]; val a10 = s[so + 1]; val a20 = s[so + 2]
         val a01 = s[so + 4]; val a11 = s[so + 5]; val a21 = s[so + 6]
@@ -160,7 +151,6 @@ object Mat4 {
     }
 
     /** 刚体变换（旋转+平移，无缩放）求逆：转置旋转部分即可。dst 可与 src 重合。 */
-    @JvmStatic
     fun invertRigid(dst: FloatArray, d: Int, s: FloatArray, so: Int) {
         val a00 = s[so]; val a10 = s[so + 1]; val a20 = s[so + 2]
         val a01 = s[so + 4]; val a11 = s[so + 5]; val a21 = s[so + 6]
@@ -176,7 +166,6 @@ object Mat4 {
     }
 
     /** 通用 4x4 求逆（视图投影矩阵反投影用）。dst 不可与 src 重合。 */
-    @JvmStatic
     fun invert(dst: FloatArray, d: Int, m: FloatArray, o: Int): Boolean {
         val m0 = m[o]; val m1 = m[o + 1]; val m2 = m[o + 2]; val m3 = m[o + 3]
         val m4 = m[o + 4]; val m5 = m[o + 5]; val m6 = m[o + 6]; val m7 = m[o + 7]
@@ -213,7 +202,6 @@ object Mat4 {
     }
 
     /** out = m · (x,y,z,1) 的 xyz（仿射）。 */
-    @JvmStatic
     fun transformPoint(m: FloatArray, o: Int, x: Float, y: Float, z: Float, out: FloatArray, oo: Int) {
         out[oo] = m[o] * x + m[o + 4] * y + m[o + 8] * z + m[o + 12]
         out[oo + 1] = m[o + 1] * x + m[o + 5] * y + m[o + 9] * z + m[o + 13]
@@ -221,7 +209,6 @@ object Mat4 {
     }
 
     /** out = m 的 3x3 部分 · (x,y,z)。 */
-    @JvmStatic
     fun transformDir(m: FloatArray, o: Int, x: Float, y: Float, z: Float, out: FloatArray, oo: Int) {
         out[oo] = m[o] * x + m[o + 4] * y + m[o + 8] * z
         out[oo + 1] = m[o + 1] * x + m[o + 5] * y + m[o + 9] * z
@@ -229,7 +216,6 @@ object Mat4 {
     }
 
     /** out(4) = m · (x,y,z,w)。 */
-    @JvmStatic
     fun transformVec4(m: FloatArray, o: Int, x: Float, y: Float, z: Float, w: Float, out: FloatArray, oo: Int) {
         out[oo] = m[o] * x + m[o + 4] * y + m[o + 8] * z + m[o + 12] * w
         out[oo + 1] = m[o + 1] * x + m[o + 5] * y + m[o + 9] * z + m[o + 13] * w
@@ -238,7 +224,6 @@ object Mat4 {
     }
 
     /** 左手系透视投影，深度映射到 GL 的 [-1,1]。fovY 为弧度。 */
-    @JvmStatic
     fun perspectiveLH(m: FloatArray, o: Int, fovY: Float, aspect: Float, near: Float, far: Float) {
         val f = 1f / tan(fovY * 0.5f)
         for (i in 0 until 16) m[o + i] = 0f
@@ -250,7 +235,6 @@ object Mat4 {
     }
 
     /** 左手系正交投影。 */
-    @JvmStatic
     fun orthoLH(m: FloatArray, o: Int, l: Float, r: Float, b: Float, t: Float, near: Float, far: Float) {
         for (i in 0 until 16) m[o + i] = 0f
         m[o] = 2f / (r - l)
@@ -263,7 +247,6 @@ object Mat4 {
     }
 
     /** 左手系 LookAt 视图矩阵。 */
-    @JvmStatic
     fun lookAtLH(
         m: FloatArray, o: Int,
         ex: Float, ey: Float, ez: Float,
@@ -299,7 +282,6 @@ object Mat4 {
     }
 
     /** 从仿射矩阵的旋转部分提取单位四元数（先去掉缩放）。 */
-    @JvmStatic
     fun toQuat(m: FloatArray, o: Int, q: FloatArray, qo: Int) {
         var m00 = m[o]; var m10 = m[o + 1]; var m20 = m[o + 2]
         var m01 = m[o + 4]; var m11 = m[o + 5]; var m21 = m[o + 6]
