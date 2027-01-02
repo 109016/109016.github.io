@@ -13,6 +13,7 @@ import com.lumi.mmd.engine.model.RigidBodyData
 import com.lumi.mmd.engine.model.TextureRef
 import com.lumi.mmd.engine.util.BinaryReader
 import com.lumi.mmd.engine.util.TextCodec
+import kotlin.math.PI
 import kotlin.math.sqrt
 
 /**
@@ -197,8 +198,8 @@ object PmdReader {
                 if (link.bone < bn && model.bones[link.bone].name.contains("ひざ")) {
                     // MMD 对 PMD 的"ひざ"硬编码了只能绕 X 轴向后弯
                     link.hasLimit = true
-                    link.lower[0] = -Math.PI.toFloat()
-                    link.upper[0] = -0.5f * (Math.PI.toFloat() / 180f)
+                    link.lower[0] = -PI.toFloat()
+                    link.upper[0] = -0.5f * (PI.toFloat() / 180f)
                 }
                 ik.links.add(link)
             }
@@ -295,7 +296,7 @@ object PmdReader {
             }
 
             // -------------------------------------------------------- 扩展：Toon 贴图表
-            val toonNames = Array(10) { "toon%02d.bmp".format(it + 1) }
+            val toonNames = Array(10) { "toon" + (it + 1).toString().padStart(2, '0') + ".bmp" }
             if (r.hasRemaining(1000)) {
                 for (i in 0 until 10) {
                     val name = TextCodec.normalizePath(r.fixedString(100, sjis))

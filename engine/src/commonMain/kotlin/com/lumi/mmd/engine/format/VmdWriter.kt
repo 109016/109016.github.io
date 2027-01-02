@@ -3,6 +3,7 @@ package com.lumi.mmd.engine.format
 import com.lumi.mmd.engine.anim.Motion
 import com.lumi.mmd.engine.util.BinaryWriter
 import com.lumi.mmd.engine.util.TextCodec
+import kotlin.math.floor
 
 /**
  * 把 [Motion] 写成 VMD（Vocaloid Motion Data 0002），MikuMikuDance / MMM / Blender mmd_tools 等都能读。
@@ -84,7 +85,7 @@ object VmdWriter {
                 w.f32(v[o + 1]); w.f32(v[o + 2]); w.f32(v[o + 3])
                 w.f32(v[o + 4]); w.f32(v[o + 5]); w.f32(v[o + 6])
                 w.bytes(cam.interp, k * 24, 24)
-                w.i32(Math.round(v[o + 7]))
+                w.i32(floor(v[o + 7] + 0.5f).toInt())
                 w.u8(if (cam.perspective[k]) 0 else 1)
             }
         }

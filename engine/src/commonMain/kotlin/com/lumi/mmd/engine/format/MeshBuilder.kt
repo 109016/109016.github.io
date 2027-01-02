@@ -6,6 +6,8 @@ import com.lumi.mmd.engine.model.ModelFormat
 import com.lumi.mmd.engine.model.TextureRef
 import com.lumi.mmd.engine.util.FloatList
 import com.lumi.mmd.engine.util.IntList
+import com.lumi.mmd.engine.util.TextCodec
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -178,7 +180,7 @@ class MeshBuilder(private val format: ModelFormat) {
                 var k = 0
                 while (k < t.size) { idx[offset + k] = d[k]; idx[offset + k + 1] = d[k + 2]; idx[offset + k + 2] = d[k + 1]; k += 3 }
             } else {
-                System.arraycopy(d, 0, idx, offset, t.size)
+                d.copyInto(idx, offset, 0, t.size)
             }
             m.indexOffset = offset
             m.indexCount = t.size
@@ -307,7 +309,7 @@ class ByteScanner(val data: ByteArray, var pos: Int = 0, val end: Int = data.siz
         return start
     }
 
-    fun tokenString(start: Int): String = String(data, start, tokenEnd - start, Charsets.ISO_8859_1)
+    fun tokenString(start: Int): String = TextCodec.decode(data, start, tokenEnd - start, TextCodec.LATIN1)
 
     /** 行内剩余的内容（去掉首尾空白）。 */
     fun restOfLine(): ByteArray {
@@ -378,11 +380,11 @@ class ByteScanner(val data: ByteArray, var pos: Int = 0, val end: Int = data.siz
             }
             if (!any) {
                 // nan / inf 等
-                return String(d, start, end - start, Charsets.ISO_8859_1).toFloatOrNull() ?: default
+                return TextCodec.decode(d, start, end - start, TextCodec.LATIN1).toFloatOrNull() ?: default
             }
             if (i < end && (d[i] == 'e'.code.toByte() || d[i] == 'E'.code.toByte())) {
                 val ex = parseInt(d, i + 1, end, 0)
-                mant *= Math.pow(10.0, ex.toDouble())
+                mant *= 10.0.pow(ex.toDouble())
             }
             return (if (neg) -mant else mant).toFloat()
         }

@@ -1,5 +1,8 @@
 package com.lumi.mmd.engine.util
 
+import kotlin.math.abs
+import kotlin.math.round
+
 /**
  * 很小的 JSON 解析 / 生成器（glTF 与工程文件用）。
  * 解析结果直接用 Kotlin 的 Map / List / String / Double / Boolean / null 表示，配合下面的扩展函数取值。
@@ -181,7 +184,7 @@ object Json {
 
     private fun writeNumber(sb: StringBuilder, d: Double) {
         if (d.isNaN() || d.isInfinite()) { sb.append('0'); return }
-        if (d == Math.rint(d) && Math.abs(d) < 1e15) sb.append(d.toLong()) else sb.append(d.toFloat().toString())
+        if (d == round(d) && abs(d) < 1e15) sb.append(d.toLong()) else sb.append(d.toFloat().toString())
     }
 
     private fun quote(sb: StringBuilder, s: String) {
@@ -189,7 +192,7 @@ object Json {
         for (c in s) {
             when (c) {
                 '"' -> sb.append("\\\""); '\\' -> sb.append("\\\\"); '\n' -> sb.append("\\n"); '\r' -> sb.append("\\r"); '\t' -> sb.append("\\t")
-                else -> if (c < ' ') sb.append("\\u%04x".format(c.code)) else sb.append(c)
+                else -> if (c < ' ') sb.append("\\u").append(c.code.toString(16).padStart(4, '0')) else sb.append(c)
             }
         }
         sb.append('"')

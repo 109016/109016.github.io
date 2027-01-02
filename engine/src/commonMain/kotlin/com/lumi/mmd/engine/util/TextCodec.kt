@@ -101,15 +101,31 @@ object TextCodec {
     fun decodeStrict(bytes: ByteArray, cs: MmdCharset): String? =
         PlatformTextCodec.decodeStrict(cs, bytes, 0, bytes.size)
 
-    /** 宽松解码：非法字节替换为 U+FFFD。 */
-    fun decode(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset, cs: MmdCharset = UTF8): String =
-        PlatformTextCodec.decode(cs, bytes, offset, length)
+    /** 宽松解码：非法字节替换为 U+FFFD。UTF-8 / UTF-16LE / Latin-1 用 stdlib 实现，其余交给平台。 */
+    fun decode(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset, cs: MmdCharset = UTF8): String {
+        if (length <= 0) return ""
+        return when (cs) {
+            UTF8 -> bytes.decodeToString(offset, offset + length)
+            UTF16LE -> decodeUtf16le(bytes, offset, length)
+            LATIN1 -> decodeLatin1(bytes, offset, length)
+            else -> PlatformTextCodec.decode(cs, bytes, offset, length)
+        }
+    }
 
     /** 编码成字节（不能表示的字符按平台惯例替换）。 */
-    fun encode(s: String, cs: MmdCharset = UTF8): ByteArray = PlatformTextCodec.encodeLossy(s, cs)
+    fun encode(s: String, cs: MmdCharset = UTF8): ByteArray = when (cs) {
+        UTF8 -> s.encodeToByteArray()
+        UTF16LE -> encodeUtf16le(s)
+        LATIN1 -> encodeLatin1(s)
+        else -> PlatformTextCodec.encodeLossy(s, cs)
+    }
 
     /** 该编码能否无损表示 [s]。 */
-    fun canEncode(s: String, cs: MmdCharset): Boolean = PlatformTextCodec.canEncode(s, cs)
+    fun canEncode(s: String, cs: MmdCharset): Boolean = when (cs) {
+        UTF8, UTF16LE -> true
+        LATIN1 -> s.all { it.code <= 0xFF }
+        else -> PlatformTextCodec.canEncode(s, cs)
+    }
 
     fun isAscii(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size): Boolean {
         for (i in offset until offset + length) if (bytes[i] < 0) return false
@@ -176,4 +192,42 @@ object TextCodec {
         while (s.startsWith("./")) s = s.substring(2)
         return s
     }
+}
+
+// ---------------------------------------------------------------- 简单编码的公共实现
+// Kotlin/Native 的 stdlib 没有 java.nio.charset，UTF-8 / UTF-16LE / Latin-1 直接在这里手写，
+// 保证 iOS 与 JVM 行为一致（多字节编码 SJIS / GBK / Big5 / EUC-KR 才交给 PlatformTextCodec）。
+
+internal fun decodeLatin1(bytes: ByteArray, offset: Int, length: Int): String {
+    val chars = CharArray(length)
+    for (i in 0 until length) chars[i] = (bytes[offset + i].toInt() and 0xFF).toChar()
+    return String(chars)
+}
+
+internal fun encodeLatin1(s: String): ByteArray {
+    val out = ByteArray(s.length)
+    for (i in s.indices) out[i] = (s[i].code and 0xFF).toByte()
+    return out
+}
+
+internal fun decodeUtf16le(bytes: ByteArray, offset: Int, length: Int): String {
+    val n = length / 2
+    if (n <= 0) return ""
+    val chars = CharArray(n)
+    for (i in 0 until n) {
+        val lo = bytes[offset + i * 2].toInt() and 0xFF
+        val hi = bytes[offset + i * 2 + 1].toInt() and 0xFF
+        chars[i] = (lo or (hi shl 8)).toChar()
+    }
+    return String(chars)
+}
+
+internal fun encodeUtf16le(s: String): ByteArray {
+    val out = ByteArray(s.length * 2)
+    for (i in s.indices) {
+        val c = s[i].code
+        out[i * 2] = (c and 0xFF).toByte()
+        out[i * 2 + 1] = ((c ushr 8) and 0xFF).toByte()
+    }
+    return out
 }

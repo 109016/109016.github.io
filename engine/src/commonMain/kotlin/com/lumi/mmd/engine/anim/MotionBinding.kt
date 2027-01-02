@@ -29,7 +29,7 @@ class MotionBinding(val motion: Motion, model: ModelData) {
         val boneByKey = HashMap<String, Int>(model.bones.size * 2)
         for (i in model.bones.indices.reversed()) {
             val b = model.bones[i]
-            if (b.nameEn.isNotEmpty()) boneByKey.putIfAbsent("\u0000en:" + b.nameEn.lowercase(), i)
+            if (b.nameEn.isNotEmpty()) { val k = "\u0000en:" + b.nameEn.lowercase(); if (!boneByKey.containsKey(k)) boneByKey[k] = i }
         }
         // 中文系统的 MMD 用 GBK 写名字，按 Shift-JIS 读出来是乱码：把模型侧的名字也"乱码化"一份用来匹配
         for (i in model.bones.indices.reversed()) VmdReader.gbkKey(model.bones[i].name)?.let { boneByKey[it] = i }

@@ -30,23 +30,31 @@ actual object PlatformTextCodec {
     actual fun decode(cs: MmdCharset, bytes: ByteArray, offset: Int, length: Int): String {
         if (length <= 0) return ""
         return when (cs) {
-            MmdCharset.UTF8 -> String(bytes, offset, length, Charsets.UTF_8)
-            MmdCharset.UTF16LE -> String(bytes, offset, length, Charsets.UTF_16LE)
-            MmdCharset.LATIN1 -> String(bytes, offset, length, Charsets.ISO_8859_1)
+            MmdCharset.UTF8 -> bytes.decodeToString(offset, offset + length)
+            MmdCharset.UTF16LE -> decodeUtf16le(bytes, offset, length)
+            MmdCharset.LATIN1 -> decodeLatin1(bytes, offset, length)
             else -> decodeWith(cs, bytes, offset, length) ?: decodeLossyMultiByte(cs, bytes, offset, length)
         }
     }
 
-    actual fun encodeLossy(s: String, cs: MmdCharset): ByteArray {
-        val enc = nsEncoding(cs)
-        val ns = NSString.create(string = s)
-        val data = ns.dataUsingEncoding(enc, allowLossyConversion = true) ?: return ByteArray(0)
-        return data.toByteArray()
+    actual fun encodeLossy(s: String, cs: MmdCharset): ByteArray = when (cs) {
+        MmdCharset.UTF8 -> s.encodeToByteArray()
+        MmdCharset.UTF16LE -> encodeUtf16le(s)
+        MmdCharset.LATIN1 -> encodeLatin1(s)
+        else -> {
+            val enc = nsEncoding(cs)
+            val data = NSString.create(string = s).dataUsingEncoding(enc, allowLossyConversion = true)
+            data?.toByteArray() ?: ByteArray(0)
+        }
     }
 
-    actual fun canEncode(s: String, cs: MmdCharset): Boolean {
-        val enc = nsEncoding(cs)
-        return NSString.create(string = s).dataUsingEncoding(enc, allowLossyConversion = false) != null
+    actual fun canEncode(s: String, cs: MmdCharset): Boolean = when (cs) {
+        MmdCharset.UTF8, MmdCharset.UTF16LE -> true
+        MmdCharset.LATIN1 -> s.all { it.code <= 0xFF }
+        else -> {
+            val enc = nsEncoding(cs)
+            NSString.create(string = s).dataUsingEncoding(enc, allowLossyConversion = false) != null
+        }
     }
 
     private fun nsEncoding(cs: MmdCharset): NSStringEncoding = when (cs) {
