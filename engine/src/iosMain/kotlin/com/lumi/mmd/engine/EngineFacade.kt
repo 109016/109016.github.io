@@ -1,7 +1,17 @@
 package com.lumi.mmd.engine
 
+import com.lumi.mmd.engine.anim.BoneTrack
+import com.lumi.mmd.engine.anim.Motion
+import com.lumi.mmd.engine.format.PmxReader
+import com.lumi.mmd.engine.format.PmxWriter
+import com.lumi.mmd.engine.format.VmdReader
+import com.lumi.mmd.engine.format.VmdWriter
 import com.lumi.mmd.engine.math.Mat4
 import com.lumi.mmd.engine.math.Quat
+import com.lumi.mmd.engine.model.BoneData
+import com.lumi.mmd.engine.model.MaterialData
+import com.lumi.mmd.engine.model.ModelData
+import com.lumi.mmd.engine.util.TextCodec
 import com.lumi.mmd.engine.mesh.EditMesh
 import com.lumi.mmd.engine.mesh.MeshOps
 import com.lumi.mmd.engine.mesh.MeshPrimitives
@@ -12,10 +22,11 @@ import kotlin.math.PI
  * Swift 侧调用引擎的入口。
  *
  * Kotlin/Native 会把 object 导出为 Swift 的 `EngineFacade.shared`。
- * P1 阶段引擎已编入 math / model / anim / mesh / physics：
+ * P2 阶段引擎已编入 math / model / anim / mesh / physics / format（PMX / PMD / VMD / VPD）：
  *  - [selfTest]        数学（Quat + Mat4）
  *  - [selfTestMesh]    网格（程序化球体 + 细分）
  *  - [selfTestPhysics] 刚体物理（球体自由落体落到地面）
+ *  - [selfTestFormat]  格式解析（PMX / VMD 写出→读回 + Shift-JIS 文本往返）
  * 用来确认 framework 确实链接并执行了引擎里的 Kotlin 代码，而不是一个空壳。
  */
 object EngineFacade {
@@ -78,6 +89,47 @@ object EngineFacade {
         var steps = 0
         for (i in 0 until 120) steps += w.step(1f / 60f)
         return "球体从 y=5 落至 y=" + f2(b.py) + "（${steps} 子步，接触 ${w.lastContactCount}）"
+    }
+
+    /**
+     * 格式自检：用 PmxWriter 写一个最小模型再读回、VmdWriter 写两帧动作再读回，
+     * 外加 Shift-JIS 文本往返。验证 PMX / VMD 解析与平台文本编解码在真机上可用。
+     * 预期：PMX 读回「テストモデル / 3 点 / 1 面 / 1 骨」，VMD 读回 2 帧、第 2 帧 ty=1.5，SJIS OK。
+     */
+    fun selfTestFormat(): String {
+        val md = ModelData()
+        md.name = "テストモデル"
+        md.vertexCount = 3
+        md.positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f)
+        md.normals = floatArrayOf(0f, 0f, -1f, 0f, 0f, -1f, 0f, 0f, -1f)
+        md.uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f)
+        md.indices = intArrayOf(0, 1, 2)
+        val mat = MaterialData()
+        mat.name = "材質A"
+        mat.indexOffset = 0
+        mat.indexCount = 3
+        md.materials.add(mat)
+        val bone = BoneData()
+        bone.name = "センター"
+        bone.position[1] = 1.5f
+        md.bones.add(bone)
+
+        val pmx = PmxWriter.write(md)
+        val model = PmxReader.read(pmx)
+
+        val motion = Motion()
+        val track = BoneTrack("センター", 0)
+        track.set(0, 0f, 0f, 0f, 0f, 0f, 0f, 1f)
+        track.set(30, 0f, 1.5f, 0f, 0f, 0f, 0f, 1f)
+        motion.boneTracks[track.name] = track
+        val vmd = VmdWriter.write(motion)
+        val back = VmdReader.read(vmd)
+        val t = back.boneTracks["センター"]
+        val ty = t?.values?.get(8) ?: 0f
+        val sjOk = TextCodec.decode(TextCodec.encode("センター", TextCodec.SJIS), cs = TextCodec.SJIS) == "センター"
+
+        return "PMX ${pmx.size}B → ${model.name} ${model.vertexCount}点/${model.indices.size / 3}面/${model.bones.size}骨 · " +
+            "VMD ${vmd.size}B → ${t?.count ?: 0}帧/ty=${f2(ty)} · SJIS ${if (sjOk) "OK" else "NG"}"
     }
 
     private fun f(v: Float): String = ((v * 1000f).toInt() / 1000f).toString()

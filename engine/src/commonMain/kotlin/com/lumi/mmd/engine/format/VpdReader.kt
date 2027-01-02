@@ -16,7 +16,7 @@ object VpdReader {
 
     fun read(bytes: ByteArray): List<PoseBone> {
         if (!isVpd(bytes)) throw FormatException("不是 VPD 姿势文件")
-        val text = String(bytes, TextCodec.SJIS)
+        val text = TextCodec.decode(bytes, cs = TextCodec.SJIS)
         val out = ArrayList<PoseBone>()
         val lines = text.lines().map { it.substringBefore("//").trim() }.filter { it.isNotEmpty() }
         var i = 0

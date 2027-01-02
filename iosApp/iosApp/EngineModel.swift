@@ -9,6 +9,7 @@ final class EngineModel: ObservableObject {
     let mathTest: String
     let meshTest: String
     let physicsTest: String
+    let formatTest: String
 
     init() {
         version = EngineFacade.shared.version()
@@ -17,5 +18,6 @@ final class EngineModel: ObservableObject {
         mathTest = EngineFacade.shared.selfTest()
         meshTest = EngineFacade.shared.selfTestMesh()
         physicsTest = EngineFacade.shared.selfTestPhysics()
+        formatTest = EngineFacade.shared.selfTestFormat()
     }
 }

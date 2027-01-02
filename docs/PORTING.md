@@ -2,18 +2,29 @@
 
 源：`cmbh0/LumiMMD` v4.11.0（MIT）· engine 88 文件 / 33,164 行（含空行）
 
-## 1. 现状（P1 · 0.2.0-p1）
+## 1. 现状（P2 · 0.3.0-p2）
 
 - `commonMain` 里 88 个源文件已全部拷入（由 `sync-engine.yml` 从上游同步）。
-- **已参与编译**：`math`、`model`、`anim`（Skeleton / Motion / MorphController）、`mesh`、`physics`，以及 `util/PrimitiveLists.kt`。
-  两个文件因为依赖 `format.VmdReader`（Shift-JIS / GBK 名称归一化）暂时排除：`anim/MotionBinding.kt`、`anim/MotionClip.kt`。
-- `iosMain` 的 `EngineFacade` 提供三项自检：数学（Quat+Mat4）、网格（球体+细分）、物理（球落体），
-  SwiftUI 壳有三个页签（舞台占位 / 资源文件夹授权 / 设置），带 App 图标与启动页背景色。
-- 已做的平台替换：
+- **已参与编译**：
+  - 引擎：`math`、`model`、`anim`（5 个文件全量，含 MotionBinding / MotionClip）、`mesh`、`physics`
+  - util：`PrimitiveLists`、`TextCodec`、`BinaryReader`、`BinaryWriter`
+  - format：`PmxReader`、`PmdReader`、`VmdReader`、`VmdWriter`、`VpdReader`、`PmxWriter`（`save` 拆到 `PmxFileSaver`）、`MeshBuilder`
+- `iosMain` 新增 `util/PlatformTextCodec.ios.kt`（Foundation 实现），
+  `EngineFacade` 提供四项自检：数学、网格、物理、**格式（PMX / VMD 写出→读回 + Shift-JIS 往返）**。
+- 平台替换（P1 累计 + P2 新增）：
   - `System.arraycopy` → `copyInto`（anim / physics / mesh / util 共 ~70 处）
   - `java.util.Arrays.fill` → `Array.fill`、`Float.floatToRawIntBits` → `toRawBits()`、`Math.*` → `kotlin.math.*`
   - `ModelData.sourceFile / baseDir`：`java.io.File` → `String?` 路径
   - `MotionClip`：`AtomicInteger` → 普通计数器（单线程编排）
+  - **P2：`java.nio.charset.Charset` → 跨平台 `MmdCharset` + `expect object PlatformTextCodec`**
+    - `TextCodec` 常量改为 `MmdCharset`，新增 `decode / encode / canEncode`
+    - `BinaryReader.string / fixedString`、`BinaryWriter.text` 改用 `MmdCharset`
+    - `java.io.EOFException` → `util.EofException`
+    - `VmdWriter` 的 `java.util.TreeSet` → 排序 + 去重列表
+    - `VmdReader` 的 `String(bytes, off, len, charset)` 调用全部改为 `TextCodec.decode`
+  - iOS 端编码映射（`CFStringConvertEncodingToNSStringEncoding`）：
+    Shift-JIS `0x0A01`、GB18030 `0x0632`、Big5 `0x0A03`、EUC-KR `0x0941`、UTF-8 `0x08000100`、UTF-16LE `0x14000100`、ISOLatin1 `0x0201`；
+    严格 UTF-8 校验在 commonMain 手写（拒绝过长编码 / 代理区），多字节编码非法序列逐字节兜底为 U+FFFD。
 
 为什么逐个包排除：88 个文件里 26 个含 `java.*` 引用、7 个含 `android.opengl.GLES30`。
 Kotlin/Native 没有 `java.*`，必须逐个替换后才能加入编译。
@@ -26,12 +37,11 @@ Kotlin/Native 没有 `java.*`，必须逐个替换后才能加入编译。
 | `physics` | 4 | 0 | 0 | ✅ 已编译（P1） | `System.arraycopy` → `copyInto` |
 | `mesh` | 3 | 0 | 0 | ✅ 已编译（P1） | `Arrays.fill` / `floatToRawIntBits` / `Math.*` 替换，依赖 `util/IntList` |
 | `model` | 1 | 1 | 0 | ✅ 已编译（P1） | `ModelData.sourceFile / baseDir` 由 `File?` 改为 `String?` 路径 |
-| `anim` | 5 | 1 | 0 | 🟡 部分（P1） | Skeleton / Motion / MorphController 已编译（`copyInto` + 去 `AtomicInteger`）；`MotionBinding`、`MotionClip` 待 `format`（Shift-JIS） |
-| `util` | 9 | 3 | 0 | 🟡 部分（P1） | 仅 `PrimitiveLists`（IntList/FloatList/LongIntMap）已编译；文本编解码 / Zstd / Json 待 P2 |
+| `anim` | 5 | 1 | 0 | ✅ 已编译（P2） | 5 个文件全部编译；`MotionClip` 计数器已跨平台化 |
+| `util` | 9 | 3 | 0 | 🟡 部分（P2） | 已编译：`PrimitiveLists` / `TextCodec` / `BinaryReader` / `BinaryWriter`；待迁移：`Base64Lite` / `Json`（纯 Kotlin，可随时加）、`Log`（System.err/@JvmStatic）、`Memory`（Runtime）、`Zstd`（ByteBuffer/OutputStream） |
+| `format` | 16 | 10 | 0 | 🟡 部分（P2） | 已编译 7 个：`PmxReader` / `PmdReader` / `VmdReader` / `VmdWriter` / `VpdReader` / `PmxWriter` / `MeshBuilder`（外加拆出的 `PmxFileSaver`）；待迁移 9 个：`BlendFile` / `BlendReader` / `FbxReader` / `GltfReader` / `ObjReader` / `StlPlyReader` / `XReader` / `ModelLoader` / `ModelRefs`（依赖 `java.io.File` 等文件 IO 与 `render.TextureResolver`） |
 | `fx` | 6 | 0 | 0 | ⏳ 待编 | 依赖 `scene`（ModelInstance / Scene），随 scene 一起放开 |
 | `control` | 4 | 0 | 0 | ⏳ 待编 | 依赖 `scene`（Animator / Camera / ModelInstance） |
-| `util` | 9 | 3 | 0 | ⏳ | `BinaryReader/Writer` 用 `ByteBuffer`/`InputStream`；`TextCodec` 用 `Charset` |
-| `format` | 16 | 10 | 0 | ⏳ | 10 个 Reader/Writer 用 `File`/`InputStream`/`ByteBuffer` → 统一 I/O 抽象 |
 | `render` | 9 | 4 | 7 | ⏳ | `GLES30` 走 `android.opengl` 同名垫片；`ByteBuffer`/`FloatBuffer` 换成绑定层 |
 | `scene` | 17 | 3 | 0 | ⏳ | `AudioClip`/`AudioDeck` 的 `RandomAccessFile`、`ModelInstance` 的 `AtomicInteger` |
 | `script` | 6 | 1 | 0 | ⏳ | `ScriptDoc` 的 `WeakHashMap`；LuaJ → C Lua 5.4（后续） |
@@ -60,7 +70,7 @@ Kotlin/Native 没有 `java.*`，必须逐个替换后才能加入编译。
 |---|---|---:|
 | **P0** | KMP 骨架、Swift 壳、CI、math 包跑通 | ✅ 已完成 |
 | **P1** | 去 `java.*` 后放开 model / anim / mesh / physics，自检扩展、图标与 SwiftUI 壳 | ✅ 已完成（0.2.0-p1） |
-| P1.5 | util 文本编解码（Shift-JIS / GBK）+ `format` 读 PMX / VMD | 3–4 周 |
+| **P1.5 / P2** | 文本编解码（Shift-JIS / GBK）+ `format` 读写 PMX / PMD / VMD / VPD，自检扩展 | ✅ 已完成（0.3.0-p2） |
 | P2 | render + GLES30 垫片接 `platform.OpenGLES`，iOS 上出第一帧 | 1–2 周 |
 | P3 | scene / anim / physics / mesh / fx / model 放开编译 | 3–4 周 |
 | P4 | SwiftUI / Compose 界面（原 13.7k 行 UI 的迁移，最大块） | 5–8 周 |

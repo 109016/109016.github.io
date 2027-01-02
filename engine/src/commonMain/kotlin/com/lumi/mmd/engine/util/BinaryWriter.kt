@@ -1,7 +1,5 @@
 package com.lumi.mmd.engine.util
 
-import java.nio.charset.Charset
-
 /** 小端二进制写入器（VMD / PMX 导出用）。 */
 class BinaryWriter(initial: Int = 1 shl 16) {
     var data = ByteArray(initial)
@@ -22,15 +20,15 @@ class BinaryWriter(initial: Int = 1 shl 16) {
         data[size++] = v.toByte(); data[size++] = (v ushr 8).toByte(); data[size++] = (v ushr 16).toByte(); data[size++] = (v ushr 24).toByte()
     }
 
-    fun f32(v: Float) = i32(java.lang.Float.floatToRawIntBits(if (v != v) 0f else v))
+    fun f32(v: Float) = i32((if (v != v) 0f else v).toRawBits())
 
     fun bytes(b: ByteArray, offset: Int = 0, length: Int = b.size) {
         ensure(length)
-        System.arraycopy(b, offset, data, size, length)
+        b.copyInto(data, size, offset, offset + length)
         size += length
     }
 
-    fun zeros(n: Int) { ensure(n); java.util.Arrays.fill(data, size, size + n, 0); size += n }
+    fun zeros(n: Int) { ensure(n); data.fill(0, size, size + n); size += n }
 
     /** 定长字符串：不足补 0，超长截断。 */
     fun fixed(b: ByteArray, n: Int) {
@@ -40,8 +38,8 @@ class BinaryWriter(initial: Int = 1 shl 16) {
     }
 
     /** PMX 文本：4 字节长度 + 内容。 */
-    fun text(s: String, cs: Charset) {
-        val b = s.toByteArray(cs)
+    fun text(s: String, cs: MmdCharset) {
+        val b = TextCodec.encode(s, cs)
         i32(b.size)
         bytes(b)
     }

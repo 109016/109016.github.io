@@ -1,42 +1,115 @@
 package com.lumi.mmd.engine.util
 
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.Charset
-import java.nio.charset.CodingErrorAction
+/**
+ * MMD 生态里常见的几种文本编码。
+ *
+ * 取代原来的 java.nio.charset.Charset：Kotlin/Native 没有 java.*，各编码的实际转换交给
+ * [PlatformTextCodec]（iOS 用 Foundation，JVM 调试用 java.nio.charset）。
+ */
+enum class MmdCharset { UTF8, UTF16LE, LATIN1, SJIS, GBK, BIG5, EUCKR }
+
+/** 各平台的文本编解码实现。 */
+expect object PlatformTextCodec {
+    /** 严格解码：遇到非法字节序列返回 null。 */
+    fun decodeStrict(cs: MmdCharset, bytes: ByteArray, offset: Int, length: Int): String?
+
+    /** 宽松解码：非法字节替换为 U+FFFD，不抛异常。 */
+    fun decode(cs: MmdCharset, bytes: ByteArray, offset: Int, length: Int): String
+
+    /** 编码；当前编码表示不了的字符按平台惯例替换。 */
+    fun encodeLossy(s: String, cs: MmdCharset): ByteArray
+
+    /** 该编码能否无损表示 [s] 里的全部字符。 */
+    fun canEncode(s: String, cs: MmdCharset): Boolean
+}
 
 /** MMD 生态里常见的几种文本编码及自动判别。 */
 object TextCodec {
-    val UTF8: Charset = Charsets.UTF_8
-    val UTF16LE: Charset = Charsets.UTF_16LE
-    val LATIN1: Charset = Charsets.ISO_8859_1
+    val UTF8: MmdCharset = MmdCharset.UTF8
+    val UTF16LE: MmdCharset = MmdCharset.UTF16LE
+    val LATIN1: MmdCharset = MmdCharset.LATIN1
 
-    /** Shift-JIS（优先用带 NEC/IBM 扩展字符的 windows-31j）。 */
-    val SJIS: Charset = firstAvailable("windows-31j", "MS932", "Shift_JIS") ?: Charsets.ISO_8859_1
-    val GBK: Charset = firstAvailable("GB18030", "GBK", "GB2312") ?: Charsets.ISO_8859_1
-    val BIG5: Charset? = firstAvailable("Big5-HKSCS", "Big5")
-    val EUCKR: Charset? = firstAvailable("x-windows-949", "EUC-KR")
+    /** Shift-JIS（带 NEC/IBM 扩展字符）。 */
+    val SJIS: MmdCharset = MmdCharset.SJIS
+    val GBK: MmdCharset = MmdCharset.GBK
+    val BIG5: MmdCharset? = MmdCharset.BIG5
+    val EUCKR: MmdCharset? = MmdCharset.EUCKR
 
-    private fun firstAvailable(vararg names: String): Charset? {
-        for (n in names) {
-            try {
-                if (Charset.isSupported(n)) return Charset.forName(n)
-            } catch (_: Exception) {
+    /** 严格解码：遇到非法字节返回 null。 */
+    fun decodeStrict(bytes: ByteArray, offset: Int, length: Int, cs: MmdCharset): String? {
+        if (length <= 0) return ""
+        return when (cs) {
+            UTF8 -> if (isValidUtf8(bytes, offset, length)) decode(bytes, offset, length, UTF8) else null
+            LATIN1 -> decode(bytes, offset, length, LATIN1)
+            UTF16LE -> if (length % 2 == 0) decode(bytes, offset, length, UTF16LE) else null
+            else -> PlatformTextCodec.decodeStrict(cs, bytes, offset, length)
+        }
+    }
+
+    private fun isCont(b: Byte) = (b.toInt() and 0xC0) == 0x80
+
+    /** 严格 UTF-8 合法性校验（拒绝过长编码、代理区与超出 U+10FFFF 的序列）。 */
+    internal fun isValidUtf8(b: ByteArray, off: Int, len: Int): Boolean {
+        var i = off
+        val end = off + len
+        while (i < end) {
+            val c = b[i].toInt() and 0xFF
+            when {
+                c < 0x80 -> i++
+                c in 0xC2..0xDF -> {
+                    if (i + 1 >= end || !isCont(b[i + 1])) return false
+                    i += 2
+                }
+                c == 0xE0 -> {
+                    if (i + 2 >= end) return false
+                    val c1 = b[i + 1].toInt() and 0xFF
+                    if (c1 !in 0xA0..0xBF || !isCont(b[i + 2])) return false
+                    i += 3
+                }
+                c in 0xE1..0xEC || c == 0xEE || c == 0xEF -> {
+                    if (i + 2 >= end || !isCont(b[i + 1]) || !isCont(b[i + 2])) return false
+                    i += 3
+                }
+                c == 0xED -> {
+                    if (i + 2 >= end) return false
+                    val c1 = b[i + 1].toInt() and 0xFF
+                    if (c1 !in 0x80..0x9F || !isCont(b[i + 2])) return false
+                    i += 3
+                }
+                c == 0xF0 -> {
+                    if (i + 3 >= end) return false
+                    val c1 = b[i + 1].toInt() and 0xFF
+                    if (c1 !in 0x90..0xBF || !isCont(b[i + 2]) || !isCont(b[i + 3])) return false
+                    i += 4
+                }
+                c in 0xF1..0xF3 -> {
+                    if (i + 3 >= end || !isCont(b[i + 1]) || !isCont(b[i + 2]) || !isCont(b[i + 3])) return false
+                    i += 4
+                }
+                c == 0xF4 -> {
+                    if (i + 3 >= end) return false
+                    val c1 = b[i + 1].toInt() and 0xFF
+                    if (c1 !in 0x80..0x8F || !isCont(b[i + 2]) || !isCont(b[i + 3])) return false
+                    i += 4
+                }
+                else -> return false
             }
         }
-        return null
+        return true
     }
 
-    fun decodeStrict(bytes: ByteArray, offset: Int, length: Int, cs: Charset): String? {
-        return try {
-            cs.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(ByteBuffer.wrap(bytes, offset, length)).toString()
-        } catch (_: CharacterCodingException) {
-            null
-        }
-    }
+    fun decodeStrict(bytes: ByteArray, cs: MmdCharset): String? =
+        PlatformTextCodec.decodeStrict(cs, bytes, 0, bytes.size)
+
+    /** 宽松解码：非法字节替换为 U+FFFD。 */
+    fun decode(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset, cs: MmdCharset = UTF8): String =
+        PlatformTextCodec.decode(cs, bytes, offset, length)
+
+    /** 编码成字节（不能表示的字符按平台惯例替换）。 */
+    fun encode(s: String, cs: MmdCharset = UTF8): ByteArray = PlatformTextCodec.encodeLossy(s, cs)
+
+    /** 该编码能否无损表示 [s]。 */
+    fun canEncode(s: String, cs: MmdCharset): Boolean = PlatformTextCodec.canEncode(s, cs)
 
     fun isAscii(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size): Boolean {
         for (i in offset until offset + length) if (bytes[i] < 0) return false
@@ -53,27 +126,27 @@ object TextCodec {
         var len = length
         // BOM
         if (len >= 3 && bytes[off] == 0xEF.toByte() && bytes[off + 1] == 0xBB.toByte() && bytes[off + 2] == 0xBF.toByte()) {
-            return String(bytes, off + 3, len - 3, UTF8)
+            return decode(bytes, off + 3, len - 3, UTF8)
         }
         if (len >= 2 && bytes[off] == 0xFF.toByte() && bytes[off + 1] == 0xFE.toByte()) {
             off += 2; len -= 2
-            return String(bytes, off, len, UTF16LE)
+            return decode(bytes, off, len, UTF16LE)
         }
-        if (isAscii(bytes, off, len)) return String(bytes, off, len, LATIN1)
+        if (isAscii(bytes, off, len)) return decode(bytes, off, len, LATIN1)
         decodeStrict(bytes, off, len, UTF8)?.let { return it }
 
         var best: String? = null
         var bestScore = Int.MAX_VALUE
-        val candidates = ArrayList<Charset>(4)
+        val candidates = ArrayList<MmdCharset>(4)
         if (preferGbk) { candidates.add(GBK); candidates.add(SJIS) } else { candidates.add(SJIS); candidates.add(GBK) }
         BIG5?.let { candidates.add(it) }
         EUCKR?.let { candidates.add(it) }
         for ((rank, cs) in candidates.withIndex()) {
-            val s = String(bytes, off, len, cs)
+            val s = decode(bytes, off, len, cs)
             val score = suspicion(s) * 8 + rank
             if (score < bestScore) { bestScore = score; best = s }
         }
-        return best ?: String(bytes, off, len, LATIN1)
+        return best ?: decode(bytes, off, len, LATIN1)
     }
 
     /** 越大越像乱码。 */

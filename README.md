@@ -3,8 +3,9 @@
 LumiMMD（MikuMikuDance 模型播放 / 编辑）的 iOS 移植工程。引擎来自开源项目
 [cmbh0/LumiMMD](https://github.com/cmbh0/LumiMMD) v4.11.0（MIT）。
 
-**当前状态：P1 引擎核心（0.2.0-p1）—— math / model / anim / mesh / physics 已编入 Kotlin/Native framework；
-App 有图标、启动页背景色与三个页签（舞台占位 / 资源文件夹授权 / 设置），CI 构建未签名 IPA。**
+**当前状态：P2 格式解析（0.3.0-p2）—— math / model / anim / mesh / physics 已编入 Kotlin/Native framework，
+并新增跨平台文本编解码（Shift-JIS / GBK / Big5 / EUC-KR）与 PMX / PMD / VMD / VPD 读写；
+App 有图标、启动页背景色与三个页签（舞台占位 / 资源文件夹授权 / 设置），设置页含四项引擎自检，CI 构建未签名 IPA。**
 
 ## 仓库结构
 
@@ -14,7 +15,8 @@ App 有图标、启动页背景色与三个页签（舞台占位 / 资源文件�
 │   ├── build.gradle.kts
 │   └── src/
 │       ├── commonMain/kotlin/com/lumi/mmd/engine/
-│       │   ├── math/           # ✅ 已编译（Bezier / Mat4 / Quat）
+│       │   ├── math/ model/ anim/ mesh/ physics/ format/   # ✅ 已编译（核心）
+│       │   ├── util/           # 🟡 TextCodec / BinaryReader / BinaryWriter / PrimitiveLists 已编译
 │       │   ├── ...             # ⏳ 上游 88 个源文件已拷入，逐包迁移中（见 docs/PORTING.md）
 │       │   └── EngineInfo.kt
 │       └── iosMain/kotlin/com/lumi/mmd/engine/

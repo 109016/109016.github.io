@@ -14,7 +14,7 @@ import com.lumi.mmd.engine.util.TextCodec
 object VmdWriter {
     fun nameBytes(name: String, max: Int): ByteArray {
         val cs = if (VmdReader.canEncode(name, TextCodec.SJIS)) TextCodec.SJIS else TextCodec.GBK
-        val raw = name.toByteArray(cs)
+        val raw = TextCodec.encode(name, cs)
         return if (raw.size <= max) raw else raw.copyOf(max)
     }
 
@@ -23,7 +23,7 @@ object VmdWriter {
      */
     fun write(motion: Motion, modelName: String = motion.modelName): ByteArray {
         val w = BinaryWriter(1 shl 16)
-        val magic = "Vocaloid Motion Data 0002".toByteArray(TextCodec.LATIN1)
+        val magic = TextCodec.encode("Vocaloid Motion Data 0002", TextCodec.LATIN1)
         w.fixed(magic, 30)
         w.fixed(nameBytes(modelName.ifEmpty { "Lumi MMD" }, 20), 20)
 
@@ -107,10 +107,13 @@ object VmdWriter {
         }
 
         // ---- 显示 / IK 开关：把各条 IK 轨道按帧号合并成记录
-        val frames = java.util.TreeSet<Int>()
-        for (t in motion.ikTracks.values) for (k in 0 until t.count) frames.add(t.frames[k])
+        // 原实现用 java.util.TreeSet（去重 + 有序）；Kotlin/Native 没有 java.util，改用排序后的去重列表
+        val rawFrames = ArrayList<Int>()
+        for (t in motion.ikTracks.values) for (k in 0 until t.count) rawFrames.add(t.frames[k])
         val vis = motion.visibility
-        if (vis != null) for (k in 0 until vis.count) frames.add(vis.frames[k])
+        if (vis != null) for (k in 0 until vis.count) rawFrames.add(vis.frames[k])
+        rawFrames.sort()
+        val frames = rawFrames.distinct()
         w.i32(frames.size)
         for (f in frames) {
             w.i32(f)

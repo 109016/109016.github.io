@@ -21,27 +21,28 @@ kotlin {
             // 迁移顺序与逐包清单见 docs/PORTING.md。
             kotlin.srcDir("src/commonMain/kotlin")
             kotlin.exclude(
-                // ---- 尚未迁移（含 java.* / android.*，或依赖未迁移的包）----
+                // ---- 尚未迁移（含 android.* / 文件 IO / 流式 IO，或依赖未迁移的包）----
                 "com/lumi/mmd/engine/control/**",
-                "com/lumi/mmd/engine/format/**",
                 "com/lumi/mmd/engine/fx/**",
                 "com/lumi/mmd/engine/image/**",
                 "com/lumi/mmd/engine/mcp/**",
                 "com/lumi/mmd/engine/render/**",
                 "com/lumi/mmd/engine/scene/**",
                 "com/lumi/mmd/engine/script/**",
-                // anim 里依赖 format.VmdReader（Shift-JIS / GBK 名称归一化）的两个文件，等 format 迁移后再加入
-                "com/lumi/mmd/engine/anim/MotionBinding.kt",
-                "com/lumi/mmd/engine/anim/MotionClip.kt",
-                // util 里只有 PrimitiveLists（IntList / FloatList / LongIntMap）是平台无关的，
-                // 其余文件依赖 java.nio.Charset / 流式 IO，等平台文本编解码方案落地后再加入
-                "com/lumi/mmd/engine/util/Base64Lite.kt",
-                "com/lumi/mmd/engine/util/BinaryReader.kt",
-                "com/lumi/mmd/engine/util/BinaryWriter.kt",
-                "com/lumi/mmd/engine/util/Json.kt",
+                // format 里已迁移：PMX / PMD / VMD / VPD 与 MeshBuilder；其余格式仍依赖 java.io.File 等文件 IO
+                "com/lumi/mmd/engine/format/BlendFile.kt",
+                "com/lumi/mmd/engine/format/BlendReader.kt",
+                "com/lumi/mmd/engine/format/FbxReader.kt",
+                "com/lumi/mmd/engine/format/GltfReader.kt",
+                "com/lumi/mmd/engine/format/ModelLoader.kt",
+                "com/lumi/mmd/engine/format/ModelRefs.kt",
+                "com/lumi/mmd/engine/format/ObjReader.kt",
+                "com/lumi/mmd/engine/format/PmxFileSaver.kt",
+                "com/lumi/mmd/engine/format/StlPlyReader.kt",
+                "com/lumi/mmd/engine/format/XReader.kt",
+                // util 里文本编解码 / 二进制读写已迁移；流式 IO 与内存探测仍依赖 java.*
                 "com/lumi/mmd/engine/util/Log.kt",
                 "com/lumi/mmd/engine/util/Memory.kt",
-                "com/lumi/mmd/engine/util/TextCodec.kt",
                 "com/lumi/mmd/engine/util/Zstd.kt"
             )
         }

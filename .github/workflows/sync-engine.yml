@@ -27,9 +27,10 @@ jobs:
         run: |
           DEST=engine/src/commonMain/kotlin/com/lumi/mmd/engine
           mkdir -p "$DEST"
-          # 只同步尚未完成平台迁移的包。已做过 iOS 适配的包（math、EngineInfo）不覆盖，
-          # 否则 @JvmStatic / System.arraycopy 等 JVM-only 写法会被同步回来，导致 iOS 编译失败。
-          for pkg in anim control format fx image mcp mesh model physics render scene script util; do
+          # 只同步完全尚未迁移的包。已做 iOS 适配的包（math、model、anim、mesh、physics、format、util）
+          # 不覆盖，否则 @JvmStatic / System.arraycopy / java.nio.Charset 等 JVM-only 写法会被同步回来，
+          # 导致 iOS 编译失败。format / util 里尚未迁移的文件如需更新请手动取。
+          for pkg in control fx image mcp render scene script; do
             mkdir -p "$DEST/$pkg"
             cp -R "/tmp/upstream/engine/src/main/kotlin/com/lumi/mmd/engine/$pkg/." "$DEST/$pkg/" 2>/dev/null || true
           done

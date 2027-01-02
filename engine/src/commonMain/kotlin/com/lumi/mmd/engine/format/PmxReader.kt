@@ -12,8 +12,8 @@ import com.lumi.mmd.engine.model.MorphData
 import com.lumi.mmd.engine.model.RigidBodyData
 import com.lumi.mmd.engine.model.TextureRef
 import com.lumi.mmd.engine.util.BinaryReader
+import com.lumi.mmd.engine.util.MmdCharset
 import com.lumi.mmd.engine.util.TextCodec
-import java.nio.charset.Charset
 
 class FormatException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
@@ -30,7 +30,7 @@ object PmxReader {
         bytes.size > 9 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'M'.code.toByte() &&
             bytes[2] == 'X'.code.toByte() && bytes[3] == ' '.code.toByte()
 
-    private class Ctx(val r: BinaryReader, val cs: Charset, val addUv: Int, val vSize: Int, val tSize: Int, val mSize: Int, val bSize: Int, val moSize: Int, val rSize: Int) {
+    private class Ctx(val r: BinaryReader, val cs: MmdCharset, val addUv: Int, val vSize: Int, val tSize: Int, val mSize: Int, val bSize: Int, val moSize: Int, val rSize: Int) {
         fun text(): String {
             val len = r.i32()
             if (len <= 0) return ""

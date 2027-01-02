@@ -1,7 +1,7 @@
 package com.lumi.mmd.engine.util
 
-import java.io.EOFException
-import java.nio.charset.Charset
+/** 数据在预期之前就结束了（替代原 java.io.EOFException，使 util 可跨平台编译）。 */
+class EofException(message: String = "文件数据不完整") : Exception(message)
 
 /** 小端二进制读取器（PMX/PMD/VMD/GLB/FBX 等格式共用）。 */
 class BinaryReader(val data: ByteArray, start: Int = 0, val end: Int = data.size) {
@@ -13,7 +13,7 @@ class BinaryReader(val data: ByteArray, start: Int = 0, val end: Int = data.size
 
     private fun need(n: Int) {
         if (n < 0 || position + n > end) {
-            throw EOFException("文件数据不完整：在偏移 $position 处需要 $n 字节，但只剩 ${end - position} 字节")
+            throw EofException("文件数据不完整：在偏移 $position 处需要 $n 字节，但只剩 ${end - position} 字节")
         }
     }
 
@@ -76,11 +76,11 @@ class BinaryReader(val data: ByteArray, start: Int = 0, val end: Int = data.size
     }
 
     /** 定长、以 0 结尾（可不结尾）的字符串。 */
-    fun fixedString(n: Int, charset: Charset): String {
+    fun fixedString(n: Int, charset: MmdCharset): String {
         need(n)
         var len = 0
         while (len < n && data[position + len].toInt() != 0) len++
-        val s = String(data, position, len, charset)
+        val s = TextCodec.decode(data, position, len, charset)
         position += n
         return s
     }
@@ -95,9 +95,9 @@ class BinaryReader(val data: ByteArray, start: Int = 0, val end: Int = data.size
         return out
     }
 
-    fun string(n: Int, charset: Charset): String {
+    fun string(n: Int, charset: MmdCharset): String {
         need(n)
-        val s = String(data, position, n, charset)
+        val s = TextCodec.decode(data, position, n, charset)
         position += n
         return s
     }

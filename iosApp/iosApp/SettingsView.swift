@@ -11,10 +11,11 @@ struct SettingsView: View {
                     CheckRow(title: "数学（Quat / Mat4）", detail: engine.mathTest)
                     CheckRow(title: "网格（球体 + 细分）", detail: engine.meshTest)
                     CheckRow(title: "物理（球体自由落体）", detail: engine.physicsTest)
+                    CheckRow(title: "格式（PMX / VMD 往返）", detail: engine.formatTest)
                 } header: {
                     Text("Kotlin 引擎自检")
                 } footer: {
-                    Text("这三项由 iOS 真机上的 Kotlin/Native 静态 framework 实时算出。")
+                    Text("这四项由 iOS 真机上的 Kotlin/Native 静态 framework 实时算出。")
                 }
 
                 Section {
@@ -27,7 +28,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("已编入引擎：math · model · anim · mesh · physics\n待迁移：format（PMX / VMD 读取）· scene · render · fx · control · script · MCP")
+                    Text("已编入引擎：math · model · anim · mesh · physics · format（PMX / PMD / VMD / VPD）· 文本编解码\n待迁移：scene · render · fx · control · script · MCP · 其它格式（.x / glTF / FBX / OBJ / .blend）")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 } header: {

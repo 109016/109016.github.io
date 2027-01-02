@@ -9,6 +9,7 @@ import com.lumi.mmd.engine.anim.Motion
 import com.lumi.mmd.engine.anim.SelfShadowTrack
 import com.lumi.mmd.engine.anim.VisibilityTrack
 import com.lumi.mmd.engine.util.BinaryReader
+import com.lumi.mmd.engine.util.EofException
 import com.lumi.mmd.engine.util.TextCodec
 import kotlin.math.sqrt
 
@@ -34,9 +35,9 @@ object VmdReader {
 
     /** VMD 里骨骼/表情名是定长 15 字节的 Shift-JIS，长名字会被截断；模型侧用同样的规则生成匹配用的 key。 */
     fun nameKey(name: String): String {
-        val raw = name.toByteArray(TextCodec.SJIS)
+        val raw = TextCodec.encode(name, TextCodec.SJIS)
         if (raw.size <= 15) return name
-        return String(raw, 0, 15, TextCodec.SJIS)
+        return TextCodec.decode(raw, 0, 15, TextCodec.SJIS)
     }
 
     /**
@@ -45,11 +46,11 @@ object VmdReader {
      */
     fun gbkKey(name: String): String? {
         if (canEncode(name, TextCodec.SJIS)) return null
-        val raw = name.toByteArray(TextCodec.GBK)
-        return String(raw, 0, minOf(raw.size, 15), TextCodec.SJIS)
+        val raw = TextCodec.encode(name, TextCodec.GBK)
+        return TextCodec.decode(raw, 0, minOf(raw.size, 15), TextCodec.SJIS)
     }
 
-    fun canEncode(s: String, cs: java.nio.charset.Charset): Boolean = try { cs.newEncoder().canEncode(s) } catch (_: Exception) { false }
+    fun canEncode(s: String, cs: com.lumi.mmd.engine.util.MmdCharset): Boolean = TextCodec.canEncode(s, cs)
 
     private fun i32At(d: ByteArray, p: Int): Int =
         (d[p].toInt() and 0xFF) or ((d[p + 1].toInt() and 0xFF) shl 8) or
@@ -60,10 +61,10 @@ object VmdReader {
     private fun rawName(d: ByteArray, p: Int, max: Int): String {
         var len = 0
         while (len < max && d[p + len].toInt() != 0) len++
-        return String(d, p, len, TextCodec.LATIN1)
+        return TextCodec.decode(d, p, len, TextCodec.LATIN1)
     }
 
-    private fun decodeName(latin1: String): String = String(latin1.toByteArray(TextCodec.LATIN1), TextCodec.SJIS)
+    private fun decodeName(latin1: String): String = TextCodec.decode(TextCodec.encode(latin1, TextCodec.LATIN1), cs = TextCodec.SJIS)
 
     fun read(bytes: ByteArray, name: String = ""): Motion {
         if (!isVmd(bytes)) throw FormatException("不是 VMD 动作文件")
@@ -81,7 +82,7 @@ object VmdReader {
             if (r.hasRemaining(4)) readLight(r, motion)
             if (r.hasRemaining(4)) readSelfShadow(r, motion)
             if (r.hasRemaining(4)) readIk(r, motion)
-        } catch (e: java.io.EOFException) {
+        } catch (e: EofException) {
             // 很多 VMD 在可选段落处直接截断，已读到的部分照常使用
         }
         motion.recomputeMaxFrame()
@@ -128,7 +129,7 @@ object VmdReader {
                 ks[unique++] = ks[k]
             }
             val track = BoneTrack(decodeName(names[id]), unique)
-            track.rawName = names[id].toByteArray(TextCodec.LATIN1)
+            track.rawName = TextCodec.encode(names[id], TextCodec.LATIN1)
             for (k in 0 until unique) {
                 val rec = start + (ks[k] and 0xFFFFFFFFL).toInt() * BONE_RECORD
                 track.frames[k] = (ks[k] ushr 32).toInt()
@@ -164,7 +165,7 @@ object VmdReader {
     private fun readMorphs(r: BinaryReader, motion: Motion) {
         val d = r.data
         val total = r.i32()
-        if (total < 0 || total.toLong() * MORPH_RECORD > r.remaining) throw java.io.EOFException()
+        if (total < 0 || total.toLong() * MORPH_RECORD > r.remaining) throw EofException()
         val start = r.position
         val ids = HashMap<String, Int>()
         val names = ArrayList<String>()
@@ -198,7 +199,7 @@ object VmdReader {
                 ks[unique++] = ks[k]
             }
             val track = MorphTrack(decodeName(names[id]), unique)
-            track.rawName = names[id].toByteArray(TextCodec.LATIN1)
+            track.rawName = TextCodec.encode(names[id], TextCodec.LATIN1)
             for (k in 0 until unique) {
                 val rec = start + (ks[k] and 0xFFFFFFFFL).toInt() * MORPH_RECORD
                 track.frames[k] = (ks[k] ushr 32).toInt()
@@ -234,7 +235,7 @@ object VmdReader {
     private fun readCamera(r: BinaryReader, motion: Motion) {
         val d = r.data
         val total = r.i32()
-        if (total < 0 || total.toLong() * CAMERA_RECORD > r.remaining) throw java.io.EOFException()
+        if (total < 0 || total.toLong() * CAMERA_RECORD > r.remaining) throw EofException()
         val start = r.position
         if (total > 0) {
             val ks = sortedOrder(r, total, CAMERA_RECORD)
@@ -260,7 +261,7 @@ object VmdReader {
     private fun readLight(r: BinaryReader, motion: Motion) {
         val d = r.data
         val total = r.i32()
-        if (total < 0 || total.toLong() * LIGHT_RECORD > r.remaining) throw java.io.EOFException()
+        if (total < 0 || total.toLong() * LIGHT_RECORD > r.remaining) throw EofException()
         val start = r.position
         if (total > 0) {
             val ks = sortedOrder(r, total, LIGHT_RECORD)
@@ -279,7 +280,7 @@ object VmdReader {
     private fun readSelfShadow(r: BinaryReader, motion: Motion) {
         val d = r.data
         val total = r.i32()
-        if (total < 0 || total.toLong() * SHADOW_RECORD > r.remaining) throw java.io.EOFException()
+        if (total < 0 || total.toLong() * SHADOW_RECORD > r.remaining) throw EofException()
         val start = r.position
         if (total > 0) {
             val ks = sortedOrder(r, total, SHADOW_RECORD)
@@ -309,7 +310,7 @@ object VmdReader {
             frames[i] = maxOf(0, r.i32())
             shows[i] = r.u8() != 0
             val count = r.i32()
-            if (count < 0 || count.toLong() * 21 > r.remaining) throw java.io.EOFException()
+            if (count < 0 || count.toLong() * 21 > r.remaining) throw EofException()
             val states = IntArray(count * 2)
             for (k in 0 until count) {
                 val nm = r.fixedString(20, TextCodec.SJIS)
