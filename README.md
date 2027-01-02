@@ -40,8 +40,10 @@ iOS 目标只能在 macOS 上用 Kotlin/Native 编译，Linux / Windows 不行�
 > CI 使用 **`macos-15-intel`** runner。`macos-14` 已于 2026-11-02 被 GitHub 退役（用到它的 job 会被直接取消）；
 > Apple Silicon 的 `macos-15` 池子排队久、常等 15 分钟超时被取消。Intel 池子目前分配最快。
 >
-> 已验证产物：`LumiMMD-unsigned.ipa`（约 235 KB），`LumiMMD.app/LumiMMD` 为 arm64 Mach-O 859 KB，
-> 静态链接了 Kotlin/Native 引擎（`EngineEngineFacade.selfTest()` 已导出）。无 `LC_CODE_SIGNATURE`，需重签。
+> 已验证产物（v0.2.0-p1）：`LumiMMD-unsigned.ipa` 约 959 KB，`LumiMMD.app/LumiMMD` 为 arm64 Mach-O 2.5 MB，
+> 静态链接了 Kotlin/Native 引擎（`EngineFacade.selfTest / selfTestMesh / selfTestPhysics` 均已导出），
+> App 内含 `Assets.car` 与 `AppIcon60x60@2x.png`（图标生效）、`CFBundleShortVersionString = 0.2.0`。
+> 无 `LC_CODE_SIGNATURE`，需重签。真机实测（自签）三项自检全部返回预期值。
 
 **本地 macOS**
 
