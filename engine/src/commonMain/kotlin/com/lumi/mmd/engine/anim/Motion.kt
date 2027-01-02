@@ -112,7 +112,6 @@ class Motion {
         const val FPS = 30f
 
         /** 在升序帧号数组里找帧号恰好等于 frame 的关键帧；没有则返回 -(插入位置) - 1。 */
-        @JvmStatic
         fun indexOfFrame(frames: IntArray, count: Int, frame: Int): Int {
             var lo = 0
             var hi = count - 1
@@ -125,7 +124,6 @@ class Motion {
         }
 
         /** 线性补间：两个控制点在对角线上（MMD 的默认值 20,20 / 107,107）。 */
-        @JvmStatic
         fun linearInterp(dst: ByteArray, offset: Int, channels: Int) {
             for (c in 0 until channels) {
                 dst[offset + c * 4] = 20; dst[offset + c * 4 + 1] = 20; dst[offset + c * 4 + 2] = 107; dst[offset + c * 4 + 3] = 107
@@ -136,7 +134,6 @@ class Motion {
          * 在升序帧号数组里找到 frames[i] <= frame 的最大 i（frame 在第一个关键帧之前返回 -1）。
          * hint 是上一次的结果：顺序播放时 O(1) 命中。
          */
-        @JvmStatic
         fun findSegment(frames: IntArray, count: Int, frame: Float, hint: Int): Int {
             if (count == 0 || frame < frames[0]) return -1
             if (hint in 0 until count && frames[hint] <= frame) {
