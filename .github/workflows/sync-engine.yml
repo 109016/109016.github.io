@@ -1,0 +1,48 @@
+name: Sync upstream engine sources
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/sync-engine.yml"
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch upstream LumiMMD
+        run: |
+          git clone --depth 1 https://github.com/cmbh0/LumiMMD.git /tmp/upstream
+          echo "upstream commit: $(git -C /tmp/upstream rev-parse HEAD)"
+
+      - name: Copy engine sources into commonMain
+        run: |
+          mkdir -p engine/src/commonMain/kotlin/com/lumi/mmd/engine
+          cp -R /tmp/upstream/engine/src/main/kotlin/com/lumi/mmd/engine/. \
+                engine/src/commonMain/kotlin/com/lumi/mmd/engine/
+          find engine/src/commonMain/kotlin/com/lumi/mmd/engine -name '*.kt' | wc -l
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no change"
+          else
+            git commit -m "chore: 导入上游引擎源码 (cmbh0/LumiMMD 4.11.0)"
+            git push
+          fi
+
+      - name: Trigger iOS build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run ios.yml --ref main || true

@@ -1,0 +1,60 @@
+name: iOS build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec iosApp/project.yml
+
+      - name: Build Kotlin framework
+        run: gradle :engine:linkReleaseFrameworkIosArm64 --console=plain
+
+      - name: Build app (unsigned)
+        run: |
+          xcodebuild \
+            -project iosApp/LumiMMD.xcodeproj \
+            -scheme LumiMMD \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath iosApp/build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R iosApp/build/Build/Products/Release-iphoneos/LumiMMD.app build/Payload/
+          cd build && zip -qry ../LumiMMD-unsigned.ipa Payload
+          cd ..
+          ls -lh LumiMMD-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumiMMD-unsigned-ipa
+          path: LumiMMD-unsigned.ipa
+          if-no-files-found: error
