@@ -36,6 +36,5 @@ kotlin {
                 "com/lumi/mmd/engine/util/**"
             )
         }
-        val iosMain by getting
     }
 }
