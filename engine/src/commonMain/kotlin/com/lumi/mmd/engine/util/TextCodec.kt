@@ -201,7 +201,7 @@ object TextCodec {
 internal fun decodeLatin1(bytes: ByteArray, offset: Int, length: Int): String {
     val chars = CharArray(length)
     for (i in 0 until length) chars[i] = (bytes[offset + i].toInt() and 0xFF).toChar()
-    return String(chars)
+    return chars.concatToString()
 }
 
 internal fun encodeLatin1(s: String): ByteArray {
@@ -219,7 +219,7 @@ internal fun decodeUtf16le(bytes: ByteArray, offset: Int, length: Int): String {
         val hi = bytes[offset + i * 2 + 1].toInt() and 0xFF
         chars[i] = (lo or (hi shl 8)).toChar()
     }
-    return String(chars)
+    return chars.concatToString()
 }
 
 internal fun encodeUtf16le(s: String): ByteArray {
