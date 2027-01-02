@@ -1,15 +1,63 @@
-# Lumi MMD 网页版（4.11.0）
+# LumiMMD for iOS
 
-移植自开源项目 [cmbh0/LumiMMD](https://github.com/cmbh0/LumiMMD) v4.11.0（MIT），界面、图标、配色与面板结构按 Android 原版还原，浏览器直接用，无需安装。
+LumiMMD（MikuMikuDance 模型播放 / 编辑）的 iOS 移植工程。引擎来自开源项目
+[cmbh0/LumiMMD](https://github.com/cmbh0/LumiMMD) v4.11.0（MIT）。
 
-## 使用
-- 打开站点后点「添加到主屏幕」，即可像 App 一样全屏使用；手机横过来会自动切换横屏布局，画面比例不拉伸。
-- 支持导入 PMX / PMD 模型（连同贴图打包成 .zip 一次选中最方便；压缩包里有多个模型时会弹窗让你挑一个）、VMD 动作 / 表情 / 镜头、VPD 姿势、MP3 / WAV 音乐。
-- 保留原版的材质渲染预设（MMD 标准 / 深空之眼 / 鸣潮 / 绝区零 / 星穹铁道）、刚体物理、IK 与付与骨骼、全表情与全骨骼驱动、部件显隐、关键帧编辑、场景与灯光设置。
-- 可导出 PNG 截图、VMD 动作 / 镜头、VPD 姿势与 PMX 模型；内置 Lua 脚本、游玩模式遥控（左下摇杆移动、右下按钮跳跃 / 转身，角色朝移动方向走，WASD 同样可用）、骨骼挂载、补间曲线、本地规则助手与 MCP 工具执行器。
+**当前状态：P0 骨架 —— 工程可构建，Kotlin/Native framework 能在 CI 上编译并产出未签名 IPA。**
+
+## 仓库结构
+
+```
+.
+├── engine/                     # Kotlin Multiplatform 引擎（commonMain + iosMain）
+│   ├── build.gradle.kts
+│   └── src/
+│       ├── commonMain/kotlin/com/lumi/mmd/engine/
+│       │   ├── math/           # ✅ 已编译（Bezier / Mat4 / Quat）
+│       │   ├── ...             # ⏳ 上游 88 个源文件已拷入，逐包迁移中（见 docs/PORTING.md）
+│       │   └── EngineInfo.kt
+│       └── iosMain/kotlin/com/lumi/mmd/engine/
+│           └── EngineFacade.kt # Swift 调用入口（object → EngineFacade.shared）
+├── iosApp/                     # SwiftUI 壳
+│   ├── project.yml             # XcodeGen 工程描述（不提交 .xcodeproj）
+│   └── iosApp/{LumiApp,ContentView}.swift + Info.plist
+├── .github/workflows/
+│   ├── ios.yml                 # macOS CI：Gradle → xcodebuild → 未签名 IPA
+│   └── sync-engine.yml         # 从上游拉取引擎源码到 commonMain
+└── docs/PORTING.md             # 迁移清单、设计决策、路线图
+```
+
+## 构建
+
+iOS 目标只能在 macOS 上用 Kotlin/Native 编译，Linux / Windows 不行。
+
+**走 GitHub Actions（不需要本地 Mac）**
+
+推送到 `main` 会自动跑 `iOS build`，产物在 Actions 的 artifact 里：
+`LumiMMD-unsigned.ipa`（`Payload/LumiMMD.app`，未签名，用签名软件重签后用）。
+
+**本地 macOS**
+
+```bash
+gradle :engine:linkReleaseFrameworkIosArm64      # 产出 Engine.framework
+brew install xcodegen
+xcodegen generate --spec iosApp/project.yml
+```
+
+`iosApp/project.yml` 里的 build phase 会自动调用 Gradle，直接打开生成的
+`iosApp/LumiMMD.xcodeproj` 用 Xcode 跑也行。
+
+## 与 Android 版的差异（已确认的取舍）
+
+| 项 | iOS |
+|---|---|
+| MCP 服务 | 保留全部工具，但只在 App 前台监听（系统进后台挂起进程，无解） |
+| 后台渲染 / 物理继续 | 不保留 |
+| 模型目录 | 用户自己选文件夹，授权一次持久化（UIDocumentPicker + bookmark） |
+| 脚本 | 保留，换 C Lua 5.4，无 JIT |
+| 市场 | 保留 |
 
 ## 说明
-- 模型里的贴图缺失或为纯白时，对应材质整块不渲染（不使用白膜或纯色替代）；模型自带的纯色材质照常显示。
-- 自定义图标图片：设置 →「自定义图标图片」（或首页「我的」→「自定义图标图片」），可上传图片替换应用图标、头像、首页/市场封面及任意界面按钮图标；内置官方图片库与 7 套官方套装（原版经典 / 星夜 / 樱粉 / 湖光 / 晨曦 / 苔原 / 墨玉），每个图片位可从官方图片里直接挑选，也支持批量导入、导出图标包与一键恢复默认，保存在本机浏览器，刷新后仍生效。
-- 导入的模型与动作仅保存在当前会话，刷新页面后回到空场景。
-- SDEF 球面变形、固定轴 / 局部轴、变形层与粒子 / 布料软体未移植；Lua 脚本为浏览器内等价实现，不含原生插件接口。
+
+- 本仓库原来放的「Lumi MMD 网页版」已清空，旧版本仍可从提交历史找回。
+- 完整迁移清单与工期见 [docs/PORTING.md](docs/PORTING.md)。

@@ -1,0 +1,49 @@
+name: LumiMMD
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "15.0"
+
+targets:
+  LumiMMD:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosApp
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: LumiMMD
+        PRODUCT_BUNDLE_IDENTIFIER: com.lumi.mmd.ios
+        INFOPLIST_FILE: iosApp/Info.plist
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../engine/build/bin/iosArm64/releaseFramework $(SRCROOT)/../engine/build/bin/iosSimulatorArm64/debugFramework"
+        OTHER_LDFLAGS: "$(inherited) -framework Engine"
+    preBuildScripts:
+      - name: Build Kotlin Engine Framework
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          cd "$SRCROOT/.."
+          if [ "$SDK_NAME" = "iphoneos" ]; then
+            GRADLE_TASK=":engine:linkReleaseFrameworkIosArm64"
+          else
+            GRADLE_TASK=":engine:linkDebugFrameworkIosSimulatorArm64"
+          fi
+          if [ -x ./gradlew ]; then
+            ./gradlew "$GRADLE_TASK" --console=plain
+          else
+            gradle "$GRADLE_TASK" --console=plain
+          fi
+
+schemes:
+  LumiMMD:
+    build:
+      targets:
+        LumiMMD: all
+    run:
+      config: Debug
