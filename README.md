@@ -36,6 +36,12 @@ iOS 目标只能在 macOS 上用 Kotlin/Native 编译，Linux / Windows 不行�
 推送到 `main` 会自动跑 `iOS build`，产物在 Actions 的 artifact 里：
 `LumiMMD-unsigned.ipa`（`Payload/LumiMMD.app`，未签名，用签名软件重签后用）。
 
+> CI 使用 **`macos-15-intel`** runner。`macos-14` 已于 2026-11-02 被 GitHub 退役（用到它的 job 会被直接取消）；
+> Apple Silicon 的 `macos-15` 池子排队久、常等 15 分钟超时被取消。Intel 池子目前分配最快。
+>
+> 已验证产物：`LumiMMD-unsigned.ipa`（约 235 KB），`LumiMMD.app/LumiMMD` 为 arm64 Mach-O 859 KB，
+> 静态链接了 Kotlin/Native 引擎（`EngineEngineFacade.selfTest()` 已导出）。无 `LC_CODE_SIGNATURE`，需重签。
+
 **本地 macOS**
 
 ```bash
