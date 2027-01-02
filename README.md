@@ -3,9 +3,10 @@
 LumiMMD（MikuMikuDance 模型播放 / 编辑）的 iOS 移植工程。引擎来自开源项目
 [cmbh0/LumiMMD](https://github.com/cmbh0/LumiMMD) v4.11.0（MIT）。
 
-**当前状态：P2 格式解析（0.3.0-p2）—— math / model / anim / mesh / physics 已编入 Kotlin/Native framework，
-并新增跨平台文本编解码（Shift-JIS / GBK / Big5 / EUC-KR）与 PMX / PMD / VMD / VPD 读写；
-App 有图标、启动页背景色与三个页签（舞台占位 / 资源文件夹授权 / 设置），设置页含四项引擎自检，CI 构建未签名 IPA。**
+**当前状态：P3 美术对齐与自定义图标（0.4.0-p3）** —— 引擎已编入 math / model / anim / mesh / physics /
+format（PMX / PMD / VMD / VPD）与跨平台文本编解码；界面美术照搬 Android 版（纸面紫罗兰、发丝线、
+四季少女封面、摄影棚舞台背景、Lumi 原版图标），内置 5 套图标可即时切换，任意图片可裁成 1024×1024
+导出并通过 `tools/replace_icon.py` 替换进 IPA 重签生效；设置页含四项引擎自检，CI 构建未签名 IPA。
 
 ## 仓库结构
 

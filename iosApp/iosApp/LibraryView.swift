@@ -67,81 +67,76 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationView {
-            List {
-                Section {
-                    if folderName.isEmpty {
-                        VStack(spacing: 8) {
-                            Image(systemName: "folder.badge.plus")
-                                .font(.system(size: 34, weight: .light))
-                                .foregroundColor(.secondary)
-                            Text("还没有选择模型文件夹")
-                                .font(.subheadline.weight(.medium))
-                            Text("点下面的按钮，在「文件」里选一个放 PMX / PMD 与贴图的文件夹。授权只对这一个目录有效。")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                    } else {
-                        HStack(spacing: 12) {
-                            Image(systemName: "folder.fill")
-                                .font(.title2)
-                                .foregroundColor(.accentColor)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(folderName)
-                                    .font(.headline)
-                                Text("\(itemCount) 个项目")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+            ScrollView {
+                VStack(spacing: 0) {
+                    LumiSectionHeader(title: "本机模型文件夹")
+                    VStack(spacing: 0) {
+                        if folderName.isEmpty {
+                            VStack(spacing: 8) {
+                                Image(systemName: "folder.badge.plus")
+                                    .font(.system(size: 30, weight: .light))
+                                    .foregroundColor(LumiInk.violet)
+                                Text("还没有选择模型文件夹")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(LumiInk.text)
+                                Text("点下面的按钮，在「文件」里选一个放 PMX / PMD 与贴图的文件夹。授权只对这一个目录有效。")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(LumiInk.muted)
+                                    .multilineTextAlignment(.center)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                        }
-                        .padding(.vertical, 4)
-
-                        if !entries.isEmpty {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(entries, id: \.self) { name in
-                                    Text(name)
-                                        .font(.system(.caption, design: .monospaced))
-                                        .foregroundColor(.secondary)
-                                        .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 26)
+                            .overlay(alignment: .bottom) { Hairline() }
+                        } else {
+                            LumiRow(title: "文件夹", systemImage: "folder.fill", value: folderName)
+                            LumiRow(title: "顶层项目", systemImage: "doc.on.doc", value: "\(itemCount) 项")
+                            if !entries.isEmpty {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    ForEach(entries, id: \.self) { name in
+                                        Text(name)
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .foregroundColor(LumiInk.muted)
+                                            .lineLimit(1)
+                                    }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                                .overlay(alignment: .bottom) { Hairline() }
                             }
-                            .padding(.vertical, 2)
                         }
-                    }
-                }
 
-                Section {
-                    Button(action: { showPicker = true }) {
-                        HStack {
-                            Label(folderName.isEmpty ? "选择模型文件夹" : "更换模型文件夹", systemImage: "folder.badge.gearshape")
-                            Spacer()
+                        LumiRow(title: folderName.isEmpty ? "选择模型文件夹" : "更换模型文件夹",
+                                systemImage: "folder.badge.gearshape", chevron: true) { showPicker = true }
+                        if !folderName.isEmpty {
+                            LumiRow(title: "清除授权", systemImage: "xmark.circle", action: clearFolder)
                         }
                     }
-                    if !folderName.isEmpty {
-                        Button(role: .destructive, action: clearFolder) {
-                            Label("清除授权", systemImage: "xmark.circle")
-                        }
-                    }
-                } footer: {
+                    .padding(.horizontal, 18)
+
                     Text("iOS 应用不能扫描整机存储，只能读你在「文件」里亲手选中的文件夹；授权保存在本机，换设备或重装需要重新选择。")
-                }
+                        .font(.system(size: 11))
+                        .foregroundColor(LumiInk.faint)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 18)
+                        .padding(.top, 10)
 
-                if let err = errorText {
-                    Section {
+                    if let err = errorText {
                         Text(err)
-                            .font(.caption)
-                            .foregroundColor(.red)
+                            .font(.system(size: 12))
+                            .foregroundColor(LumiInk.danger)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 18)
+                            .padding(.top, 8)
                     }
                 }
+                .background(LumiInk.paper)
             }
-            .listStyle(.insetGrouped)
             .navigationTitle("资源")
+            .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showPicker) {
-                FolderPicker { result in
-                    handlePick(result)
-                }
+                FolderPicker { result in handlePick(result) }
             }
         }
     }

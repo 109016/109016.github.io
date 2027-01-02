@@ -2,7 +2,7 @@
 
 源：`cmbh0/LumiMMD` v4.11.0（MIT）· engine 88 文件 / 33,164 行（含空行）
 
-## 1. 现状（P2 · 0.3.0-p2）
+## 1. 现状（P3 · 0.4.0-p3）
 
 - `commonMain` 里 88 个源文件已全部拷入（由 `sync-engine.yml` 从上游同步）。
 - **已参与编译**：
@@ -71,11 +71,10 @@ Kotlin/Native 没有 `java.*`，必须逐个替换后才能加入编译。
 | **P0** | KMP 骨架、Swift 壳、CI、math 包跑通 | ✅ 已完成 |
 | **P1** | 去 `java.*` 后放开 model / anim / mesh / physics，自检扩展、图标与 SwiftUI 壳 | ✅ 已完成（0.2.0-p1） |
 | **P1.5 / P2** | 文本编解码（Shift-JIS / GBK）+ `format` 读写 PMX / PMD / VMD / VPD，自检扩展 | ✅ 已完成（0.3.0-p2） |
-| P2 | render + GLES30 垫片接 `platform.OpenGLES`，iOS 上出第一帧 | 1–2 周 |
-| P3 | scene / anim / physics / mesh / fx / model 放开编译 | 3–4 周 |
-| P4 | SwiftUI / Compose 界面（原 13.7k 行 UI 的迁移，最大块） | 5–8 周 |
-| P5 | script（Lua 5.4）+ market（WKWebView）+ mcp（posix socket） | 5–8 周 |
-| P6 | 打包签名、真机联调 | 0.5–1 周 |
+| P4 | util / format 其余格式与 scene、fx、control、render + GLES30 垫片接 `platform.OpenGLES`，iOS 上出第一帧 | 4–6 周 |
+| P5 | 原 13.7k 行 Compose UI 的完整 SwiftUI 迁移（最大块） | 5–8 周 |
+| P6 | script（Lua 5.4）+ market（WKWebView）+ mcp（posix socket） | 5–8 周 |
+| P7 | 打包签名、真机联调 | 0.5–1 周 |
 
 合计 14–22 人周（与《LumiMMD-iOS-移植评估.md》一致）。
 
