@@ -1,7 +1,6 @@
 package com.lumi.mmd.engine.anim
 
 import com.lumi.mmd.engine.model.ModelData
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 轨道上一个片段的摆放信息：从时间轴的第几帧开始、素材掐头去尾各多少。
@@ -34,7 +33,7 @@ interface TrackClip {
  * 所以裁短了再拉长，原来的内容还在。
  */
 class MotionClip(motion: Motion, var name: String) : TrackClip {
-    override val id: Int = nextId.getAndIncrement()
+    override val id: Int = nextId()
 
     var motion: Motion = motion
         set(v) { field = v; binding = null }
@@ -95,6 +94,9 @@ class MotionClip(motion: Motion, var name: String) : TrackClip {
     }
 
     companion object {
-        private val nextId = AtomicInteger(1)
+        // 原实现用 java.util.concurrent.atomic.AtomicInteger；Kotlin/Native 没有 java.*，
+        // 这里改用普通计数器（片段都在单线程编排里创建，不需要原子语义）。
+        private var nextIdValue = 1
+        private fun nextId(): Int = nextIdValue++
     }
 }

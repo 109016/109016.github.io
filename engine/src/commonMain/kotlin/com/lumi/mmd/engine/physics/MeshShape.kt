@@ -54,7 +54,7 @@ class MeshShape(positions: FloatArray, indices: IntArray) {
         nodeBox = FloatArray(cap * 6); nodeA = IntArray(cap); nodeB = IntArray(cap)
         if (n > 0) build(src, cent, order, 0, n)
         tri = FloatArray(n * 9)
-        for (i in 0 until n) System.arraycopy(src, order[i] * 9, tri, i * 9, 9)
+        for (i in 0 until n) (src).copyInto(tri, i * 9, order[i] * 9, order[i] * 9 + (9))
         if (n > 0) { for (k in 0 until 3) { min[k] = nodeBox[k]; max[k] = nodeBox[3 + k] } }
     }
 

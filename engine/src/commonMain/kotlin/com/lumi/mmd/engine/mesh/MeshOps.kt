@@ -540,7 +540,7 @@ object MeshOps {
         var merged = 0
         val e2 = eps * eps
         for (p in pts) {
-            val ix = Math.floor((m.pos[p * 3] / cell).toDouble()).toInt(); val iy = Math.floor((m.pos[p * 3 + 1] / cell).toDouble()).toInt(); val iz = Math.floor((m.pos[p * 3 + 2] / cell).toDouble()).toInt()
+            val ix = kotlin.math.floor((m.pos[p * 3] / cell).toDouble()).toInt(); val iy = kotlin.math.floor((m.pos[p * 3 + 1] / cell).toDouble()).toInt(); val iz = kotlin.math.floor((m.pos[p * 3 + 2] / cell).toDouble()).toInt()
             var target = -1
             loop@ for (dx in -1..1) for (dy in -1..1) for (dz in -1..1) {
                 val l = grid[key(ix + dx, iy + dy, iz + dz)] ?: continue

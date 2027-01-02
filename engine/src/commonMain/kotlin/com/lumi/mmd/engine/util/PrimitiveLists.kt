@@ -20,7 +20,7 @@ class FloatList(capacity: Int = 256) {
     fun add(a: Float, b: Float, c: Float) { ensure(3); data[size++] = a; data[size++] = b; data[size++] = c }
     fun add(a: Float, b: Float, c: Float, d: Float) { ensure(4); data[size++] = a; data[size++] = b; data[size++] = c; data[size++] = d }
     fun addAll(src: FloatArray, offset: Int = 0, count: Int = src.size) {
-        ensure(count); System.arraycopy(src, offset, data, size, count); size += count
+        ensure(count); (src).copyInto(data, size, offset, offset + (count)); size += count
     }
     operator fun get(i: Int): Float = data[i]
     operator fun set(i: Int, v: Float) { data[i] = v }
@@ -55,7 +55,7 @@ class IntList(capacity: Int = 256) {
     fun add(v: Int) { ensure(1); data[size++] = v }
     fun add(a: Int, b: Int, c: Int) { ensure(3); data[size++] = a; data[size++] = b; data[size++] = c }
     fun addAll(src: IntArray, offset: Int = 0, count: Int = src.size) {
-        ensure(count); System.arraycopy(src, offset, data, size, count); size += count
+        ensure(count); (src).copyInto(data, size, offset, offset + (count)); size += count
     }
     operator fun get(i: Int): Int = data[i]
     operator fun set(i: Int, v: Int) { data[i] = v }

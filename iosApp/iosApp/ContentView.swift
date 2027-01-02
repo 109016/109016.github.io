@@ -1,32 +1,19 @@
 import SwiftUI
-import UIKit
-import Engine
 
 struct ContentView: View {
+    @StateObject private var engine = EngineModel()
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Lumi MMD")
-                .font(.largeTitle.bold())
-            Text("iOS 移植工程 · \(EngineFacade.shared.stage()) · v\(EngineFacade.shared.version())")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        TabView {
+            StageView(engine: engine)
+                .tabItem { Label("舞台", systemImage: "sparkles") }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Kotlin 引擎自检")
-                    .font(.headline)
-                Text(EngineFacade.shared.selfTest())
-                    .font(.system(.footnote, design: .monospaced))
-                Text("来源：\(EngineFacade.shared.upstream())")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            LibraryView(engine: engine)
+                .tabItem { Label("资源", systemImage: "folder") }
 
-            Spacer()
+            SettingsView(engine: engine)
+                .tabItem { Label("设置", systemImage: "gearshape") }
         }
-        .padding(20)
+        .accentColor(Color(red: 0.24, green: 0.55, blue: 1.0))
     }
 }

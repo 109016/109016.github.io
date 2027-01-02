@@ -75,23 +75,23 @@ object MeshPrimitives {
         val bottom = c.point(0f, -r, 0f)
         val grid = IntArray((rg - 1) * seg)
         for (j in 1 until rg) {
-            val phi = Math.PI * j / rg
+            val phi = kotlin.math.PI * j / rg
             val y = (cos(phi) * r).toFloat(); val rr = (sin(phi) * r).toFloat()
             for (i in 0 until seg) {
-                val th = 2.0 * Math.PI * i / seg
+                val th = 2.0 * kotlin.math.PI * i / seg
                 grid[(j - 1) * seg + i] = c.point((cos(th) * rr).toFloat(), y, (sin(th) * rr).toFloat())
             }
         }
         for (i in 0 until seg) {
             val i1 = (i + 1) % seg
             val u0 = i.toFloat() / seg; val u1 = (i + 1f) / seg
-            val th = 2.0 * Math.PI * (i + 0.5) / seg
+            val th = 2.0 * kotlin.math.PI * (i + 0.5) / seg
             val ox = cos(th).toFloat(); val oz = sin(th).toFloat()
             c.face(intArrayOf(top, grid[i], grid[i1]), floatArrayOf((u0 + u1) * 0.5f, 0f, u0, 1f / rg, u1, 1f / rg), ox * 0.3f, 1f, oz * 0.3f)
             for (j in 1 until rg - 1) {
                 val a = (j - 1) * seg; val b = j * seg
                 val v0 = j.toFloat() / rg; val v1 = (j + 1f) / rg
-                val phi = Math.PI * (j + 0.5) / rg
+                val phi = kotlin.math.PI * (j + 0.5) / rg
                 c.face(intArrayOf(grid[a + i], grid[a + i1], grid[b + i1], grid[b + i]), floatArrayOf(u0, v0, u1, v0, u1, v1, u0, v1),
                     (ox * sin(phi)).toFloat(), cos(phi).toFloat(), (oz * sin(phi)).toFloat())
             }
@@ -110,7 +110,7 @@ object MeshPrimitives {
         val apex = if (r1 <= 1e-6f) c.point(0f, y, 0f) else -1
         val base = if (r0 <= 1e-6f) c.point(0f, -y, 0f) else -1
         for (i in 0 until seg) {
-            val th = 2.0 * Math.PI * i / seg
+            val th = 2.0 * kotlin.math.PI * i / seg
             val cs = cos(th).toFloat(); val sn = sin(th).toFloat()
             bot[i] = if (base >= 0) base else c.point(cs * r0, -y, sn * r0)
             top[i] = if (apex >= 0) apex else c.point(cs * r1, y, sn * r1)
@@ -118,7 +118,7 @@ object MeshPrimitives {
         val slope = if (h != 0f) (r0 - r1) / h else 0f
         for (i in 0 until seg) {
             val i1 = (i + 1) % seg
-            val th = 2.0 * Math.PI * (i + 0.5) / seg
+            val th = 2.0 * kotlin.math.PI * (i + 0.5) / seg
             val ox = cos(th).toFloat(); val oz = sin(th).toFloat()
             val u0 = i.toFloat() / seg; val u1 = (i + 1f) / seg
             if (apex >= 0) c.face(intArrayOf(bot[i], bot[i1], apex), floatArrayOf(u0, 1f, u1, 1f, (u0 + u1) * 0.5f, 0f), ox, slope, oz)
@@ -127,7 +127,7 @@ object MeshPrimitives {
         }
         if (caps) {
             val uv = FloatArray(seg * 2)
-            for (i in 0 until seg) { val th = 2.0 * Math.PI * i / seg; uv[i * 2] = 0.5f + cos(th).toFloat() * 0.5f; uv[i * 2 + 1] = 0.5f - sin(th).toFloat() * 0.5f }
+            for (i in 0 until seg) { val th = 2.0 * kotlin.math.PI * i / seg; uv[i * 2] = 0.5f + cos(th).toFloat() * 0.5f; uv[i * 2 + 1] = 0.5f - sin(th).toFloat() * 0.5f }
             if (base < 0) c.face(bot.copyOf(), uv, 0f, -1f, 0f, false)
             if (apex < 0) c.face(top.copyOf(), uv, 0f, 1f, 0f, false)
         }
@@ -140,19 +140,19 @@ object MeshPrimitives {
         val seg = segments.coerceIn(3, 256); val sd = sides.coerceIn(3, 128)
         val p = IntArray(seg * sd)
         for (i in 0 until seg) {
-            val th = 2.0 * Math.PI * i / seg
+            val th = 2.0 * kotlin.math.PI * i / seg
             for (j in 0 until sd) {
-                val ph = 2.0 * Math.PI * j / sd
+                val ph = 2.0 * kotlin.math.PI * j / sd
                 val rr = R + r * cos(ph)
                 p[i * sd + j] = c.point((cos(th) * rr).toFloat(), (sin(ph) * r).toFloat(), (sin(th) * rr).toFloat())
             }
         }
         for (i in 0 until seg) {
             val i1 = (i + 1) % seg
-            val th = 2.0 * Math.PI * (i + 0.5) / seg
+            val th = 2.0 * kotlin.math.PI * (i + 0.5) / seg
             for (j in 0 until sd) {
                 val j1 = (j + 1) % sd
-                val ph = 2.0 * Math.PI * (j + 0.5) / sd
+                val ph = 2.0 * kotlin.math.PI * (j + 0.5) / sd
                 val u0 = i.toFloat() / seg; val u1 = (i + 1f) / seg; val v0 = j.toFloat() / sd; val v1 = (j + 1f) / sd
                 c.face(intArrayOf(p[i * sd + j], p[i1 * sd + j], p[i1 * sd + j1], p[i * sd + j1]), floatArrayOf(u0, v0, u1, v0, u1, v1, u0, v1),
                     (cos(th) * cos(ph)).toFloat(), sin(ph).toFloat(), (sin(th) * cos(ph)).toFloat())
@@ -174,7 +174,7 @@ object MeshPrimitives {
         val rings = Array(n) { k ->
             val r = profile[k * 2]; val y = profile[k * 2 + 1]
             if (r <= 1e-6f) { val pole = c.point(0f, y, 0f); IntArray(seg) { pole } }
-            else IntArray(seg) { i -> val th = 2.0 * Math.PI * i / seg; c.point((cos(th) * r).toFloat(), y, (sin(th) * r).toFloat()) }
+            else IntArray(seg) { i -> val th = 2.0 * kotlin.math.PI * i / seg; c.point((cos(th) * r).toFloat(), y, (sin(th) * r).toFloat()) }
         }
         var len = 0f
         val dist = FloatArray(n)
@@ -188,7 +188,7 @@ object MeshPrimitives {
             val v0 = 1f - dist[k] / len; val v1 = 1f - dist[k + 1] / len
             for (i in 0 until seg) {
                 val i1 = (i + 1) % seg
-                val th = 2.0 * Math.PI * (i + 0.5) / seg
+                val th = 2.0 * kotlin.math.PI * (i + 0.5) / seg
                 val ox = (cos(th) * nr).toFloat(); val oz = (sin(th) * nr).toFloat()
                 val u0 = i.toFloat() / seg; val u1 = (i + 1f) / seg
                 if (a[i] == a[i1] && b[i] == b[i1]) continue
@@ -199,7 +199,7 @@ object MeshPrimitives {
         }
         if (capEnds) {
             val uv = FloatArray(seg * 2)
-            for (i in 0 until seg) { val th = 2.0 * Math.PI * i / seg; uv[i * 2] = 0.5f + cos(th).toFloat() * 0.5f; uv[i * 2 + 1] = 0.5f - sin(th).toFloat() * 0.5f }
+            for (i in 0 until seg) { val th = 2.0 * kotlin.math.PI * i / seg; uv[i * 2] = 0.5f + cos(th).toFloat() * 0.5f; uv[i * 2 + 1] = 0.5f - sin(th).toFloat() * 0.5f }
             if (profile[0] > 1e-6f) c.face(rings[0].copyOf(), uv, 0f, -1f, 0f, false)
             if (profile[(n - 1) * 2] > 1e-6f) c.face(rings[n - 1].copyOf(), uv, 0f, 1f, 0f, false)
         }

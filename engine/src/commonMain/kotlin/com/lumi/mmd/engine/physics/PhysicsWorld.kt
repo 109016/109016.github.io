@@ -927,9 +927,9 @@ class PhysicsWorld {
         const val SHAPE_CAPSULE = 2
 
         private const val INF = Float.MAX_VALUE
-        private const val PI = Math.PI.toFloat()
-        private const val TWO_PI = (Math.PI * 2.0).toFloat()
-        private const val HALF_PI = (Math.PI * 0.5).toFloat()
+        private const val PI = kotlin.math.PI.toFloat()
+        private const val TWO_PI = (kotlin.math.PI * 2.0).toFloat()
+        private const val HALF_PI = (kotlin.math.PI * 0.5).toFloat()
 
         private const val JOINT_ERP = 0.2f
         private const val CONTACT_ERP = 0.2f

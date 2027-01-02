@@ -304,11 +304,11 @@ class Skeleton(val bones: List<BoneData>) {
         val n = count
         if (!withUserPose) {
             // 建模时：只留动作层（此时已被清零），忽略表情骨骼和手动姿势
-            System.arraycopy(animT, 0, baseT, 0, n * 3)
-            System.arraycopy(animR, 0, baseR, 0, n * 4)
+            (animT).copyInto(baseT, 0, 0, 0 + (n * 3))
+            (animR).copyInto(baseR, 0, 0, 0 + (n * 4))
         } else if (!anyMorphBone && !anyUserPose) {
-            System.arraycopy(animT, 0, baseT, 0, n * 3)
-            System.arraycopy(animR, 0, baseR, 0, n * 4)
+            (animT).copyInto(baseT, 0, 0, 0 + (n * 3))
+            (animR).copyInto(baseR, 0, 0, 0 + (n * 4))
         } else {
             for (b in 0 until n) {
                 val t = b * 3
@@ -432,7 +432,7 @@ class Skeleton(val bones: List<BoneData>) {
             val b = order[k]
             val p = par[b]
             if (p >= 0) Mat4.mulAffine(g, b * 16, g, p * 16, l, b * 16)
-            else System.arraycopy(l, b * 16, g, b * 16, 16)
+            else (l).copyInto(g, b * 16, b * 16, b * 16 + (16))
         }
     }
 
@@ -447,7 +447,7 @@ class Skeleton(val bones: List<BoneData>) {
             val c = order[k]
             val p = par[c]
             if (p >= 0) Mat4.mulAffine(g, c * 16, g, p * 16, l, c * 16)
-            else System.arraycopy(l, c * 16, g, c * 16, 16)
+            else (l).copyInto(g, c * 16, c * 16, c * 16 + (16))
         }
     }
 
@@ -455,7 +455,7 @@ class Skeleton(val bones: List<BoneData>) {
     fun recomputeLocalFromGlobal(b: Int) {
         val p = parent[b]
         if (p < 0) {
-            System.arraycopy(global, b * 16, local, b * 16, 16)
+            (global).copyInto(local, b * 16, b * 16, b * 16 + (16))
         } else {
             Mat4.invertRigid(tmpM, 0, global, p * 16)
             Mat4.mulAffine(local, b * 16, tmpM, 0, global, b * 16)
@@ -703,7 +703,7 @@ class Skeleton(val bones: List<BoneData>) {
     fun baseRotation(bone: Int, out: FloatArray, oo: Int) = Quat.copy(out, oo, baseR, bone * 4)
 
     companion object {
-        private const val PI = Math.PI.toFloat()
-        private const val TWO_PI = (Math.PI * 2.0).toFloat()
+        private const val PI = kotlin.math.PI.toFloat()
+        private const val TWO_PI = (kotlin.math.PI * 2.0).toFloat()
     }
 }

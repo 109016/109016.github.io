@@ -3,7 +3,8 @@
 LumiMMD（MikuMikuDance 模型播放 / 编辑）的 iOS 移植工程。引擎来自开源项目
 [cmbh0/LumiMMD](https://github.com/cmbh0/LumiMMD) v4.11.0（MIT）。
 
-**当前状态：P0 骨架 —— 工程可构建，Kotlin/Native framework 能在 CI 上编译并产出未签名 IPA。**
+**当前状态：P1 引擎核心（0.2.0-p1）—— math / model / anim / mesh / physics 已编入 Kotlin/Native framework；
+App 有图标、启动页背景色与三个页签（舞台占位 / 资源文件夹授权 / 设置），CI 构建未签名 IPA。**
 
 ## 仓库结构
 

@@ -185,9 +185,9 @@ class BoneTrack(val name: String, count: Int) {
                 val cap = maxOf(4, n * 2)
                 frames = frames.copyOf(cap); values = values.copyOf(cap * 7); interp = interp.copyOf(cap * 16)
             }
-            System.arraycopy(frames, i, frames, i + 1, n - i)
-            System.arraycopy(values, i * 7, values, (i + 1) * 7, (n - i) * 7)
-            System.arraycopy(interp, i * 16, interp, (i + 1) * 16, (n - i) * 16)
+            (frames).copyInto(frames, i + 1, i, i + (n - i))
+            (values).copyInto(values, (i + 1) * 7, i * 7, i * 7 + ((n - i) * 7))
+            (interp).copyInto(interp, (i + 1) * 16, i * 16, i * 16 + ((n - i) * 16))
             frames[i] = frame
             Motion.linearInterp(interp, i * 16, 4)
             count = n + 1
@@ -205,9 +205,9 @@ class BoneTrack(val name: String, count: Int) {
     fun removeAt(i: Int) {
         val n = count
         if (i < 0 || i >= n) return
-        System.arraycopy(frames, i + 1, frames, i, n - i - 1)
-        System.arraycopy(values, (i + 1) * 7, values, i * 7, (n - i - 1) * 7)
-        System.arraycopy(interp, (i + 1) * 16, interp, i * 16, (n - i - 1) * 16)
+        (frames).copyInto(frames, i, i + 1, i + 1 + (n - i - 1))
+        (values).copyInto(values, i * 7, (i + 1) * 7, (i + 1) * 7 + ((n - i - 1) * 7))
+        (interp).copyInto(interp, i * 16, (i + 1) * 16, (i + 1) * 16 + ((n - i - 1) * 16))
         count = n - 1
     }
 
@@ -223,9 +223,9 @@ class BoneTrack(val name: String, count: Int) {
     fun copy(): BoneTrack {
         val t = BoneTrack(name, count)
         t.rawName = rawName
-        System.arraycopy(frames, 0, t.frames, 0, count)
-        System.arraycopy(values, 0, t.values, 0, count * 7)
-        System.arraycopy(interp, 0, t.interp, 0, count * 16)
+        (frames).copyInto(t.frames, 0, 0, 0 + (count))
+        (values).copyInto(t.values, 0, 0, 0 + (count * 7))
+        (interp).copyInto(t.interp, 0, 0, 0 + (count * 16))
         return t
     }
 
@@ -282,8 +282,8 @@ class MorphTrack(val name: String, count: Int) {
             i = -(i + 1)
             val n = count
             if (n + 1 > frames.size) { val cap = maxOf(4, n * 2); frames = frames.copyOf(cap); weights = weights.copyOf(cap) }
-            System.arraycopy(frames, i, frames, i + 1, n - i)
-            System.arraycopy(weights, i, weights, i + 1, n - i)
+            (frames).copyInto(frames, i + 1, i, i + (n - i))
+            (weights).copyInto(weights, i + 1, i, i + (n - i))
             frames[i] = frame
             count = n + 1
         }
@@ -294,8 +294,8 @@ class MorphTrack(val name: String, count: Int) {
     fun removeAt(i: Int) {
         val n = count
         if (i < 0 || i >= n) return
-        System.arraycopy(frames, i + 1, frames, i, n - i - 1)
-        System.arraycopy(weights, i + 1, weights, i, n - i - 1)
+        (frames).copyInto(frames, i, i + 1, i + 1 + (n - i - 1))
+        (weights).copyInto(weights, i, i + 1, i + 1 + (n - i - 1))
         count = n - 1
     }
 
@@ -311,8 +311,8 @@ class MorphTrack(val name: String, count: Int) {
     fun copy(): MorphTrack {
         val t = MorphTrack(name, count)
         t.rawName = rawName
-        System.arraycopy(frames, 0, t.frames, 0, count)
-        System.arraycopy(weights, 0, t.weights, 0, count)
+        (frames).copyInto(t.frames, 0, 0, 0 + (count))
+        (weights).copyInto(t.weights, 0, 0, 0 + (count))
         return t
     }
 
@@ -347,8 +347,8 @@ class IkTrack(val name: String, count: Int) {
             i = -(i + 1)
             val n = count
             if (n + 1 > frames.size) { val cap = maxOf(4, n * 2); frames = frames.copyOf(cap); enabled = enabled.copyOf(cap) }
-            System.arraycopy(frames, i, frames, i + 1, n - i)
-            System.arraycopy(enabled, i, enabled, i + 1, n - i)
+            (frames).copyInto(frames, i + 1, i, i + (n - i))
+            (enabled).copyInto(enabled, i + 1, i, i + (n - i))
             frames[i] = frame
             count = n + 1
         }
@@ -360,16 +360,16 @@ class IkTrack(val name: String, count: Int) {
         val i = indexOf(frame)
         if (i < 0) return false
         val n = count
-        System.arraycopy(frames, i + 1, frames, i, n - i - 1)
-        System.arraycopy(enabled, i + 1, enabled, i, n - i - 1)
+        (frames).copyInto(frames, i, i + 1, i + 1 + (n - i - 1))
+        (enabled).copyInto(enabled, i, i + 1, i + 1 + (n - i - 1))
         count = n - 1
         return true
     }
 
     fun copy(): IkTrack {
         val t = IkTrack(name, count)
-        System.arraycopy(frames, 0, t.frames, 0, count)
-        System.arraycopy(enabled, 0, t.enabled, 0, count)
+        (frames).copyInto(t.frames, 0, 0, 0 + (count))
+        (enabled).copyInto(t.enabled, 0, 0, 0 + (count))
         return t
     }
 
@@ -386,8 +386,8 @@ class VisibilityTrack(val count: Int) {
     val visible = BooleanArray(count)
     fun copy(): VisibilityTrack {
         val t = VisibilityTrack(count)
-        System.arraycopy(frames, 0, t.frames, 0, count)
-        System.arraycopy(visible, 0, t.visible, 0, count)
+        (frames).copyInto(t.frames, 0, 0, 0 + (count))
+        (visible).copyInto(t.visible, 0, 0, 0 + (count))
         return t
     }
 
@@ -426,16 +426,16 @@ class CameraTrack(count: Int) {
                 val cap = maxOf(4, n * 2)
                 frames = frames.copyOf(cap); values = values.copyOf(cap * 8); interp = interp.copyOf(cap * 24); perspective = perspective.copyOf(cap)
             }
-            System.arraycopy(frames, i, frames, i + 1, n - i)
-            System.arraycopy(values, i * 8, values, (i + 1) * 8, (n - i) * 8)
-            System.arraycopy(interp, i * 24, interp, (i + 1) * 24, (n - i) * 24)
-            System.arraycopy(perspective, i, perspective, i + 1, n - i)
+            (frames).copyInto(frames, i + 1, i, i + (n - i))
+            (values).copyInto(values, (i + 1) * 8, i * 8, i * 8 + ((n - i) * 8))
+            (interp).copyInto(interp, (i + 1) * 24, i * 24, i * 24 + ((n - i) * 24))
+            (perspective).copyInto(perspective, i + 1, i, i + (n - i))
             frames[i] = frame
             // 镜头曲线的字节顺序是 x1,x2,y1,y2
             for (c in 0 until 6) { interp[i * 24 + c * 4] = 20; interp[i * 24 + c * 4 + 1] = 107; interp[i * 24 + c * 4 + 2] = 20; interp[i * 24 + c * 4 + 3] = 107 }
             count = n + 1
         }
-        System.arraycopy(src, so, values, i * 8, 8)
+        (src).copyInto(values, i * 8, so, so + (8))
         perspective[i] = persp
         if (curve != null) for (k in 0 until 24) interp[i * 24 + k] = curve[curveOffset + k].toInt().coerceIn(0, 127).toByte()
         cursor = 0
@@ -445,10 +445,10 @@ class CameraTrack(count: Int) {
     fun removeAt(i: Int) {
         val n = count
         if (i < 0 || i >= n) return
-        System.arraycopy(frames, i + 1, frames, i, n - i - 1)
-        System.arraycopy(values, (i + 1) * 8, values, i * 8, (n - i - 1) * 8)
-        System.arraycopy(interp, (i + 1) * 24, interp, i * 24, (n - i - 1) * 24)
-        System.arraycopy(perspective, i + 1, perspective, i, n - i - 1)
+        (frames).copyInto(frames, i, i + 1, i + 1 + (n - i - 1))
+        (values).copyInto(values, i * 8, (i + 1) * 8, (i + 1) * 8 + ((n - i - 1) * 8))
+        (interp).copyInto(interp, i * 24, (i + 1) * 24, (i + 1) * 24 + ((n - i - 1) * 24))
+        (perspective).copyInto(perspective, i, i + 1, i + 1 + (n - i - 1))
         count = n - 1
         cursor = 0
     }
@@ -464,10 +464,10 @@ class CameraTrack(count: Int) {
 
     fun copy(): CameraTrack {
         val t = CameraTrack(count)
-        System.arraycopy(frames, 0, t.frames, 0, count)
-        System.arraycopy(values, 0, t.values, 0, count * 8)
-        System.arraycopy(interp, 0, t.interp, 0, count * 24)
-        System.arraycopy(perspective, 0, t.perspective, 0, count)
+        (frames).copyInto(t.frames, 0, 0, 0 + (count))
+        (values).copyInto(t.values, 0, 0, 0 + (count * 8))
+        (interp).copyInto(t.interp, 0, 0, 0 + (count * 24))
+        (perspective).copyInto(t.perspective, 0, 0, 0 + (count))
         return t
     }
 
@@ -479,7 +479,7 @@ class CameraTrack(count: Int) {
         val v = values
         if (i < 0 || i >= n - 1) {
             val k = if (i < 0) 0 else n - 1
-            System.arraycopy(v, k * 8, out, 0, 8)
+            (v).copyInto(out, 0, k * 8, k * 8 + (8))
             cursor = k
             return perspective[k]
         }
@@ -490,7 +490,7 @@ class CameraTrack(count: Int) {
         val o1 = o0 + 8
         // MMD 的习惯：相邻两帧（只差 1 帧）是"切镜头"，不做补间
         if (f1 - f0 <= 1) {
-            System.arraycopy(v, o0, out, 0, 8)
+            (v).copyInto(out, 0, o0, o0 + (8))
             return perspective[i]
         }
         val t = (frame - f0) / (f1 - f0).toFloat()
@@ -534,12 +534,12 @@ class LightTrack(count: Int) {
             i = -(i + 1)
             val n = count
             if (n + 1 > frames.size) { val cap = maxOf(4, n * 2); frames = frames.copyOf(cap); values = values.copyOf(cap * 6) }
-            System.arraycopy(frames, i, frames, i + 1, n - i)
-            System.arraycopy(values, i * 6, values, (i + 1) * 6, (n - i) * 6)
+            (frames).copyInto(frames, i + 1, i, i + (n - i))
+            (values).copyInto(values, (i + 1) * 6, i * 6, i * 6 + ((n - i) * 6))
             frames[i] = frame
             count = n + 1
         }
-        System.arraycopy(src, so, values, i * 6, 6)
+        (src).copyInto(values, i * 6, so, so + (6))
         cursor = 0
         return i
     }
@@ -548,8 +548,8 @@ class LightTrack(count: Int) {
         val i = indexOf(frame)
         if (i < 0) return false
         val n = count
-        System.arraycopy(frames, i + 1, frames, i, n - i - 1)
-        System.arraycopy(values, (i + 1) * 6, values, i * 6, (n - i - 1) * 6)
+        (frames).copyInto(frames, i, i + 1, i + 1 + (n - i - 1))
+        (values).copyInto(values, i * 6, (i + 1) * 6, (i + 1) * 6 + ((n - i - 1) * 6))
         count = n - 1
         cursor = 0
         return true
@@ -557,8 +557,8 @@ class LightTrack(count: Int) {
 
     fun copy(): LightTrack {
         val t = LightTrack(count)
-        System.arraycopy(frames, 0, t.frames, 0, count)
-        System.arraycopy(values, 0, t.values, 0, count * 6)
+        (frames).copyInto(t.frames, 0, 0, 0 + (count))
+        (values).copyInto(t.values, 0, 0, 0 + (count * 6))
         return t
     }
 
@@ -569,7 +569,7 @@ class LightTrack(count: Int) {
         val v = values
         if (i < 0 || i >= n - 1) {
             val k = if (i < 0) 0 else n - 1
-            System.arraycopy(v, k * 6, out, 0, 6)
+            (v).copyInto(out, 0, k * 6, k * 6 + (6))
             cursor = k
             return
         }
@@ -586,9 +586,9 @@ class SelfShadowTrack(val count: Int) {
     val distances = FloatArray(count)
     fun copy(): SelfShadowTrack {
         val t = SelfShadowTrack(count)
-        System.arraycopy(frames, 0, t.frames, 0, count)
-        System.arraycopy(modes, 0, t.modes, 0, count)
-        System.arraycopy(distances, 0, t.distances, 0, count)
+        (frames).copyInto(t.frames, 0, 0, 0 + (count))
+        (modes).copyInto(t.modes, 0, 0, 0 + (count))
+        (distances).copyInto(t.distances, 0, 0, 0 + (count))
         return t
     }
 }

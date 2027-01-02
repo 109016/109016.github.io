@@ -260,7 +260,7 @@ class EditMesh {
             }
         }
         val adj = buildAdjacency()
-        val cosLimit = kotlin.math.cos(creaseAngleDeg.coerceIn(0f, 180f) * (Math.PI / 180.0)).toFloat()
+        val cosLimit = kotlin.math.cos(creaseAngleDeg.coerceIn(0f, 180f) * (kotlin.math.PI / 180.0)).toFloat()
         for (p in 0 until pointCount) {
             if (pDead[p] || (todo != null && !todo[p])) continue
             val a = adj.start[p]; val b = adj.start[p + 1]
@@ -329,8 +329,8 @@ class EditMesh {
     // ------------------------------------------------------------ 选择
 
     fun clearSelection() {
-        java.util.Arrays.fill(pSel, 0, pointCount, false)
-        java.util.Arrays.fill(fSel, 0, faceCount, false)
+        (pSel).fill(false, 0, pointCount)
+        (fSel).fill(false, 0, faceCount)
         edgeSel.clear()
     }
 
@@ -353,7 +353,7 @@ class EditMesh {
     fun syncSelection() {
         when (selMode) {
             SEL_FACE -> {
-                java.util.Arrays.fill(pSel, 0, pointCount, false)
+                (pSel).fill(false, 0, pointCount)
                 for (f in 0 until faceCount) {
                     if (fDead[f] || !fSel[f]) continue
                     val s = fStart[f]
@@ -361,7 +361,7 @@ class EditMesh {
                 }
             }
             SEL_EDGE -> {
-                java.util.Arrays.fill(pSel, 0, pointCount, false)
+                (pSel).fill(false, 0, pointCount)
                 val it = edgeSel.iterator()
                 while (it.hasNext()) {
                     val k = it.next()
@@ -671,7 +671,7 @@ class EditMesh {
             }
             if (oc != null && bc != null) {
                 val co = cOrig[c]
-                if (co >= 0 && co * 4 + 3 < bc.size) System.arraycopy(bc, co * 4, oc, v * 4, 4)
+                if (co >= 0 && co * 4 + 3 < bc.size) (bc).copyInto(oc, v * 4, co * 4, co * 4 + (4))
                 else { oc[v * 4] = 1f; oc[v * 4 + 1] = 1f; oc[v * 4 + 2] = 1f; oc[v * 4 + 3] = 1f }
             }
         }
@@ -837,9 +837,9 @@ class EditMesh {
         for (p in 0 until pointCount) {
             val q = pMap[p]
             if (q < 0) continue
-            System.arraycopy(pos, p * 3, nPos, q * 3, 3)
-            System.arraycopy(boneIdx, p * 4, nBi, q * 4, 4)
-            System.arraycopy(boneW, p * 4, nBw, q * 4, 4)
+            (pos).copyInto(nPos, q * 3, p * 3, p * 3 + (3))
+            (boneIdx).copyInto(nBi, q * 4, p * 4, p * 4 + (4))
+            (boneW).copyInto(nBw, q * 4, p * 4, p * 4 + (4))
             nEs[q] = edgeScale[p]; nOr[q] = pOrig[p]; nSel[q] = pSel[p]
         }
         var nf = 0; var nc = 0
@@ -891,16 +891,16 @@ class EditMesh {
         fun copyMaterial(m: MaterialData): MaterialData {
             val o = MaterialData()
             o.name = m.name; o.nameEn = m.nameEn
-            System.arraycopy(m.diffuse, 0, o.diffuse, 0, 4); System.arraycopy(m.specular, 0, o.specular, 0, 3)
+            (m.diffuse).copyInto(o.diffuse, 0, 0, 0 + (4)); (m.specular).copyInto(o.specular, 0, 0, 0 + (3))
             o.shininess = m.shininess
-            System.arraycopy(m.ambient, 0, o.ambient, 0, 3)
+            (m.ambient).copyInto(o.ambient, 0, 0, 0 + (3))
             o.flags = m.flags
-            System.arraycopy(m.edgeColor, 0, o.edgeColor, 0, 4)
+            (m.edgeColor).copyInto(o.edgeColor, 0, 0, 0 + (4))
             o.edgeSize = m.edgeSize; o.texture = m.texture; o.sphereTexture = m.sphereTexture; o.sphereMode = m.sphereMode
             o.sharedToon = m.sharedToon; o.toonIndex = m.toonIndex; o.memo = m.memo
             o.indexOffset = m.indexOffset; o.indexCount = m.indexCount
             o.shading = m.shading
-            System.arraycopy(m.emissive, 0, o.emissive, 0, 3)
+            (m.emissive).copyInto(o.emissive, 0, 0, 0 + (3))
             o.alphaMode = m.alphaMode; o.alphaCutoff = m.alphaCutoff
             return o
         }
@@ -959,7 +959,7 @@ class EditMesh {
             val vp = IntArray(n)
             for (v in 0 until n) {
                 val x = positions[v * 3] + 0f; val y = positions[v * 3 + 1] + 0f; val z = positions[v * 3 + 2] + 0f
-                var h = java.lang.Float.floatToRawIntBits(x) * 73856093 xor java.lang.Float.floatToRawIntBits(y) * 19349663 xor java.lang.Float.floatToRawIntBits(z) * 83492791
+                var h = (x).toRawBits() * 73856093 xor (y).toRawBits() * 19349663 xor (z).toRawBits() * 83492791
                 h = (h xor (h ushr 15)) and mask
                 var found = -1
                 while (true) {
@@ -997,7 +997,7 @@ class EditMesh {
                         val v = mo.indices[k]
                         if (v < 0 || v >= n) continue
                         var hh = sig[v] * 1000003L + mi
-                        for (c in 0 until stride) hh = hh * 31L + java.lang.Float.floatToRawIntBits(mo.data[k * stride + c] + 0f)
+                        for (c in 0 until stride) hh = hh * 31L + (mo.data[k * stride + c] + 0f).toRawBits()
                         sig[v] = hh
                     }
                 }

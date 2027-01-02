@@ -1,7 +1,5 @@
 package com.lumi.mmd.engine.model
 
-import java.io.File
-
 /**
  * 引擎内部统一的模型数据。PMX/PMD 以及 X / OBJ / glTF / FBX / STL / PLY 等格式
  * 全部被导入器转换成这一种结构，后面的动画、物理、渲染、拾取、部件编辑都只认它。
@@ -19,9 +17,12 @@ class ModelData {
     var comment: String = ""
     var commentEn: String = ""
 
-    /** 源文件及其所在目录（解析贴图相对路径用）。 */
-    var sourceFile: File? = null
-    var baseDir: File? = null
+    /**
+     * 源文件及其所在目录（解析贴图相对路径用）。
+     * iOS 端没有 java.io.File，这里统一用平台无关的路径字符串。
+     */
+    var sourceFile: String? = null
+    var baseDir: String? = null
 
     // ---------------------------------------------------------------- 顶点
     var vertexCount: Int = 0

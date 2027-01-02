@@ -54,11 +54,11 @@ class MaterialState(val base: MaterialData) {
     init { reset() }
 
     fun reset() {
-        System.arraycopy(base.diffuse, 0, diffuse, 0, 4)
-        System.arraycopy(base.specular, 0, specular, 0, 3)
+        (base.diffuse).copyInto(diffuse, 0, 0, 0 + (4))
+        (base.specular).copyInto(specular, 0, 0, 0 + (3))
         shininess = base.shininess
-        System.arraycopy(base.ambient, 0, ambient, 0, 3)
-        System.arraycopy(base.edgeColor, 0, edgeColor, 0, 4)
+        (base.ambient).copyInto(ambient, 0, 0, 0 + (3))
+        (base.edgeColor).copyInto(edgeColor, 0, 0, 0 + (4))
         edgeSize = base.edgeSize
         texMul.fill(1f); texAdd.fill(0f)
         sphereMul.fill(1f); sphereAdd.fill(0f)
@@ -202,7 +202,7 @@ class MorphController(private val model: ModelData, private val skeleton: Skelet
         val base = basePositions
         if (forceVertex) {
             forceVertex = false
-            System.arraycopy(base, 0, pos, 0, minOf(base.size, pos.size))
+            (base).copyInto(pos, 0, 0, 0 + (minOf(base.size, pos.size)))
             for (i in 0 until n) {
                 val mo = morphs[i]
                 if (mo.type != MorphData.TYPE_VERTEX) continue

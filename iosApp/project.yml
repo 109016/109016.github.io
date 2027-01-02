@@ -19,6 +19,7 @@ targets:
         INFOPLIST_FILE: iosApp/Info.plist
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGNING_ALLOWED: NO
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../engine/build/bin/iosArm64/releaseFramework $(SRCROOT)/../engine/build/bin/iosSimulatorArm64/debugFramework"

@@ -172,7 +172,7 @@ class ModelPhysics(private val model: ModelData, private val skeleton: Skeleton)
         val o = i * 7
         val bone = boneOf[i]
         if (bone < 0) {
-            System.arraycopy(offset, o, tq, 0, 7)
+            (offset).copyInto(tq, 0, o, o + (7))
             return
         }
         val g = skeleton.global
